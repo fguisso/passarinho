@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Passarinho" />
+  <meta name="theme-color" content="#aadcf5" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <title>Passarinho</title>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="ui">
+    <!-- HUD durante o jogo -->
+    <div id="hud" class="screen">
+      <div class="hud-top">
+        <div class="hud-left">
+          <div id="hud-score" class="hud-score">0</div>
+          <div class="hud-chips">
+            <span id="hud-mult" class="chip chip-nest">ninho ×1</span>
+            <span id="hud-island" class="chip chip-island">ilha 1</span>
+          </div>
+        </div>
+        <div class="hud-right">
+          <div id="sun-meter"><div id="sun-track"></div><div id="sun-dot">☀️</div></div>
+        </div>
+      </div>
+      <div id="fever-banner">✨ FEVER! pontos em dobro ✨</div>
+      <div id="toasts"></div>
+    </div>
+
+    <!-- Tela de título -->
+    <div id="title" class="screen panel-screen">
+      <div class="sunrays"></div>
+      <div class="title-card">
+        <h1 class="logo-quote">eles passarão, eu
+          <span class="logo-word"><span class="lw" style="--d:0s;--r:-4deg">p</span><span class="lw" style="--d:.08s;--r:3deg">a</span><span class="lw" style="--d:.16s;--r:-2deg">s</span><span class="lw" style="--d:.24s;--r:4deg">s</span><span class="lw" style="--d:.32s;--r:-3deg">a</span><span class="lw" style="--d:.4s;--r:2deg">r</span><span class="lw" style="--d:.48s;--r:-4deg">i</span><span class="lw" style="--d:.56s;--r:3deg">n</span><span class="lw" style="--d:.64s;--r:-2deg">h</span><span class="lw" style="--d:.72s;--r:4deg">o</span></span><span class="logo-bird">🐦</span>
+        </h1>
+        <p class="logo-author">— Mário Quintana</p>
+        <p class="tagline">deslize pelas colinas, voe até o pôr do sol</p>
+        <p id="title-day" class="day-note"></p>
+        <button id="btn-play" class="btn btn-big">tocar para voar</button>
+        <div class="title-row">
+          <button id="btn-chars" class="btn btn-soft">personagens</button>
+          <button id="btn-help" class="btn btn-soft">como jogar</button>
+          <button id="btn-sound" class="btn btn-soft">som: lig.</button>
+        </div>
+        <p id="title-best" class="best-note"></p>
+      </div>
+      <p class="howto">segure para mergulhar · solte para voar</p>
+    </div>
+
+    <!-- Seleção de personagem -->
+    <div id="select" class="screen panel-screen">
+      <div class="select-top">
+        <button id="btn-back" class="btn btn-soft">← voltar</button>
+        <h2 class="select-title">escolha seu passarinho</h2>
+        <span class="select-hint">arraste para girar</span>
+      </div>
+      <div id="drag-zone"></div>
+      <div class="select-bottom">
+        <button id="btn-prev" class="btn btn-round">‹</button>
+        <div class="select-name-wrap">
+          <div id="char-name" class="char-name">Tico</div>
+          <div id="char-dots" class="char-dots"></div>
+        </div>
+        <button id="btn-next" class="btn btn-round">›</button>
+      </div>
+      <button id="btn-choose" class="btn btn-big">voar com este</button>
+    </div>
+
+    <!-- Como jogar -->
+    <div id="help" class="screen panel-screen">
+      <div class="title-card help-card">
+        <h2 class="go-title">como jogar 🐦</h2>
+        <div class="help-list">
+          <div class="h"><span>👆</span><div><b>controle</b> — segure (toque, clique ou espaço) para fechar as asas e mergulhar; solte para planar. Segure na descida da colina e solte um pouco antes do topo para ser arremessado bem alto.</div></div>
+          <div class="h"><span>💫</span><div><b>perfeita</b> — pousar suave numa descida, com o dedo na tela, casando o voo com a curva da colina. Vale +10 e mantém sua sequência.</div></div>
+          <div class="h"><span>🔥</span><div><b>fever</b> — 3 perfeitas seguidas ligam o fever: todos os pontos valem em dobro enquanto você não errar um pouso. Errar (ou cair na água) desliga.</div></div>
+          <div class="h"><span>🌅</span><div><b>o sol</b> — a barra no topo é o dia passando. Quando o sol se põe, o passarinho dorme e o voo acaba. Seja rápido!</div></div>
+          <div class="h"><span>🏝️</span><div><b>ilhas</b> — o mundo é uma fileira de ilhas separadas por pocinhas d'água. Chegar numa ilha nova empurra o sol para trás (mais ainda se estiver em fever). Cair na água só te atrasa um pouquinho.</div></div>
+          <div class="h"><span>🌱</span><div><b>sementes</b> — as bolinhas douradas pelo caminho. Cada uma vale +3.</div></div>
+          <div class="h"><span>☁️</span><div><b>nuvens</b> — flutuam logo acima dos topos. Encostar numa vale +20 — só os voos mais caprichados chegam lá.</div></div>
+          <div class="h"><span>🪺</span><div><b>ninho</b> — complete os trios de missões (aparecem no fim de cada voo) para melhorar seu ninho. Cada nível multiplica TODOS os pontos: ninho ×2, ×3…</div></div>
+          <div class="h"><span>📅</span><div><b>o mundo de hoje</b> — as colinas, as cores e a melodia mudam a cada dia. Amanhã é outro mundo.</div></div>
+        </div>
+        <button id="btn-help-back" class="btn btn-big">entendi!</button>
+      </div>
+    </div>
+
+    <!-- Fim de jogo -->
+    <div id="gameover" class="screen panel-screen">
+      <div class="title-card go-card">
+        <h2 class="go-title">a noite chegou 🌙</h2>
+        <div id="go-score" class="go-score">0</div>
+        <p id="go-best" class="best-note"></p>
+        <div id="go-stats" class="go-stats"></div>
+        <div id="go-missions" class="go-missions"></div>
+        <div class="title-row">
+          <button id="btn-again" class="btn btn-big">voar de novo</button>
+          <button id="btn-menu" class="btn btn-soft">menu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
