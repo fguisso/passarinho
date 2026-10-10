@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { buildRooster } from './rooster'
+import { buildVim } from './vim'
 
 /** formato do penacho: tufinhos, espigão de cardeal, crista alta de calopsita ou tufos de sobrancelha (pinguim-saltador) */
 export type CrestStyle = 'tuft' | 'spike' | 'tall' | 'brows'
@@ -6,8 +8,10 @@ export type CrestStyle = 'tuft' | 'spike' | 'tall' | 'brows'
 export interface CharacterDef {
   id: number
   name: string
-  /** 'ghost' = fantasma-gato, construção própria (sem asas/bico) */
-  kind?: 'ghost'
+  /** 'ghost' = fantasma-gato; 'rooster' = modelo Rooster remodelado */
+  kind?: 'ghost' | 'rooster'
+  roosterPalette?: 'original' | 'pastel'
+  roosterStyle?: 'soft'
   body: number
   belly: number
   beak: number
@@ -15,7 +19,7 @@ export interface CharacterDef {
   /** cor do topete/penacho (null = sem topete) */
   crest: number | null
   crestStyle: CrestStyle
-  /** bochecha — blush kawaii ou bolinha de calopsita (null = sem) */
+  /** bochecha - blush kawaii ou bolinha de calopsita (null = sem) */
   cheek: number | null
   /** boina de cor no topo da cabeça, estilo chapim-azul (null = sem) */
   cap: number | null
@@ -27,7 +31,7 @@ export interface CharacterDef {
 }
 
 export const CHARACTERS: CharacterDef[] = [
-  // paleta pastel kawaii — 1 cor dominante por pássaro + detalhes que dão identidade:
+  // paleta pastel kawaii - 1 cor dominante por pássaro + detalhes que dão identidade:
   // Tico = chapim/chickadee (boina + bochecha clara + sobrancelha curiosa)
   // Pitanga = cardeal (espigão no topo + blush)
   // Juriti = pinguim-saltador (tufos amarelos de sobrancelha, rabão)
@@ -36,16 +40,20 @@ export const CHARACTERS: CharacterDef[] = [
   { id: 1, name: 'Pitanga', body: 0xffaaa0, belly: 0xfff0e4, beak: 0xffd08a, wing: 0xf08c84, crest: 0xff8f96, crestStyle: 'spike', cheek: 0xff8da4, cap: null, brow: null, round: 1.12, tail: 0.85 },
   { id: 2, name: 'Juriti', body: 0xd9e3a2, belly: 0xfdfbed, beak: 0xffb069, wing: 0xb9c682, crest: 0xffd96e, crestStyle: 'brows', cheek: 0xffc0a0, cap: null, brow: null, round: 0.92, tail: 1.25 },
   { id: 3, name: 'Lilás', body: 0xcdb5ee, belly: 0xf9f3ff, beak: 0xffc88f, wing: 0xb298dd, crest: 0xa98fdb, crestStyle: 'tall', cheek: 0xffb36b, cap: null, brow: null, round: 1.05, tail: 1.0 },
-  // o intruso: fantasma-gato — body = pelagem, beak = orelha interna, brow = marcas do rosto
-  { id: 4, name: 'Nandi', kind: 'ghost', body: 0xe2e2ea, belly: 0xf6f6fa, beak: 0xf2b8c0, wing: 0xc9c9d4, crest: null, crestStyle: 'tuft', cheek: null, cap: null, brow: 0x3c3c46, round: 1.0, tail: 1.0 },
+  // o intruso: fantasma-gato - body = pelagem, beak = orelha interna, brow = marcas do rosto
+  { id: 4, name: 'Vim', kind: 'ghost', body: 0xe2e2ea, belly: 0xf6f6fa, beak: 0xf2b8c0, wing: 0xc9c9d4, crest: null, crestStyle: 'tuft', cheek: null, cap: null, brow: 0x3c3c46, round: 1.0, tail: 1.0 },
+  { id: 5, name: 'Zé', kind: 'rooster', body: 0xa45f25, belly: 0x26343d, beak: 0xc4b590, wing: 0x26343d, crest: 0xaa253b, crestStyle: 'tuft', cheek: null, cap: null, brow: null, round: 1, tail: 1 },
+  { id: 6, name: 'Zé Pastel', kind: 'rooster', roosterPalette: 'pastel', body: 0x39c9c9, belly: 0xffe9c9, beak: 0xffe9c9, wing: 0x39c9c9, crest: 0xf3a8bd, crestStyle: 'tuft', cheek: null, cap: null, brow: null, round: 1, tail: 1 },
+  { id: 7, name: 'Zé Fofo', kind: 'rooster', roosterPalette: 'pastel', roosterStyle: 'soft', body: 0x39c9c9, belly: 0xffe9c9, beak: 0xffe9c9, wing: 0x39c9c9, crest: 0xf3a8bd, crestStyle: 'tuft', cheek: null, cap: null, brow: null, round: 1, tail: 1 },
 ]
 
 export type BirdMode = 'fly' | 'dive' | 'slide' | 'crouch' | 'idle' | 'swim' | 'sleep'
 
 export interface BirdView {
   group: THREE.Group
+  ready?: Promise<void>
   setMode(mode: BirdMode): void
-  /** squash rápido ao tocar — feedback visual imediato do input */
+  /** squash rápido ao tocar - feedback visual imediato do input */
   pulse(): void
   update(dt: number): void
   dispose(): void
@@ -55,9 +63,10 @@ function shade(color: number, f: number): number {
   return new THREE.Color(color).multiplyScalar(f).getHex()
 }
 
-/** Constrói um passarinho (ou fantasma-gato) procedural — nenhum asset externo. */
+/** Constrói um personagem procedural ou o modelo importado do Zé. */
 export function buildBird(def: CharacterDef): BirdView {
-  if (def.kind === 'ghost') return buildGhostCat(def)
+  if (def.kind === 'ghost') return buildVim()
+  if (def.kind === 'rooster') return buildRooster(def.roosterPalette, def.roosterStyle)
   const group = new THREE.Group()
   const inner = new THREE.Group() // animações de squash sem mexer na rotação externa
   group.add(inner)
@@ -67,7 +76,7 @@ export function buildBird(def: CharacterDef): BirdView {
   function mat(color: number): THREE.MeshStandardMaterial {
     let m = mats.get(color)
     if (!m) {
-      // liso e fosco, com leve brilho de vinil — estilo bonequinho de brinquedo
+      // liso e fosco, com leve brilho de vinil - estilo bonequinho de brinquedo
       m = new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0 })
       mats.set(color, m)
     }
@@ -107,7 +116,7 @@ export function buildBird(def: CharacterDef): BirdView {
   }
 
   // bico curto e largo em duas partes (de cima maior, de baixo menor e mais escuro)
-  // bico pequeno e discreto, como nos bonequinhos — duas partes bem sutis
+  // bico pequeno e discreto, como nos bonequinhos - duas partes bem sutis
   const beakTop = new THREE.Mesh(new THREE.ConeGeometry(0.115, 0.26, 24), mat(def.beak))
   beakTop.rotation.z = -Math.PI / 2
   beakTop.position.set(0.68 * r, 0.06, 0)
@@ -161,7 +170,7 @@ export function buildBird(def: CharacterDef): BirdView {
   // penacho no topo, com estilo por personagem
   if (def.crest !== null) {
     const crestMat = mat(def.crest)
-    // gotas arredondadas em vez de cones — penacho macio de brinquedo
+    // gotas arredondadas em vez de cones - penacho macio de brinquedo
     const tuft = (rad: number, h: number, x: number, y: number, z: number, rz: number, rx = 0): void => {
       const c = new THREE.Mesh(new THREE.SphereGeometry(rad, 12, 10), crestMat)
       c.scale.y = h / (rad * 2)
@@ -243,7 +252,7 @@ export function buildBird(def: CharacterDef): BirdView {
   function update(dt: number): void {
     t += dt
 
-    // piscada periódica (e olhos fechados dormindo) — charme barato
+    // piscada periódica (e olhos fechados dormindo) - charme barato
     if (mode !== 'sleep') {
       blinkTimer -= dt
       if (blinkTimer <= 0) {
@@ -272,7 +281,7 @@ export function buildBird(def: CharacterDef): BirdView {
         break
       }
       case 'dive': {
-        // asas coladas, sem bater — flecha discreta, rabo fechado
+        // asas coladas, sem bater - flecha discreta, rabo fechado
         wings[0].rotation.x = -tuck
         wings[1].rotation.x = tuck
         inner.scale.set(1.12, 0.9, 0.95)
@@ -334,7 +343,7 @@ export function buildBird(def: CharacterDef): BirdView {
     tailPivot.rotation.y += (tailY - tailPivot.rotation.y) * (tailY !== 0 ? 1 : k)
     tailPivot.rotation.z += (tailZ - tailPivot.rotation.z) * (tailZ !== 0 ? 1 : k)
 
-    // squash do toque por cima da pose do modo — sutil, só uma confirmação
+    // squash do toque por cima da pose do modo - sutil, só uma confirmação
     if (pressPulse > 0.01) {
       inner.scale.x *= 1 + 0.07 * pressPulse
       inner.scale.y *= 1 - 0.1 * pressPulse
@@ -350,197 +359,6 @@ export function buildBird(def: CharacterDef): BirdView {
     for (const m of mats.values()) m.dispose()
     eyeMat.dispose()
     glintMat.dispose()
-  }
-
-  return { group, setMode, pulse, update, dispose }
-}
-
-/**
- * Fantasma-gato: corpo de fantasma com barra ondulada, orelhas de gato,
- * olhos de tracinho e boquinha em zigue-zague (W) — cara de poucos amigos.
- */
-function buildGhostCat(def: CharacterDef): BirdView {
-  const group = new THREE.Group()
-  const inner = new THREE.Group()
-  group.add(inner)
-
-  const mats = new Map<number, THREE.MeshStandardMaterial>()
-  function mat(color: number): THREE.MeshStandardMaterial {
-    let m = mats.get(color)
-    if (!m) {
-      m = new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0 })
-      mats.set(color, m)
-    }
-    return m
-  }
-  const bodyMat = mat(def.body)
-  const markMat = mat(def.brow ?? 0x3c3c46)
-
-  // corpo: domo de fantasma gordinho — topo redondo, saia levemente afunilada
-  const bodyGeo = new THREE.SphereGeometry(0.6, 28, 20)
-  const bp = bodyGeo.attributes.position
-  for (let i = 0; i < bp.count; i++) {
-    const y = bp.getY(i)
-    if (y < 0) {
-      const f = -y / 0.6
-      bp.setY(i, y * 1.1)
-      bp.setX(i, bp.getX(i) * (1 - f * 0.08))
-      bp.setZ(i, bp.getZ(i) * (1 - f * 0.08))
-    }
-  }
-  bodyGeo.computeVertexNormals()
-  const body = new THREE.Mesh(bodyGeo, bodyMat)
-  body.scale.set(1.08, 0.95, 1.0)
-  inner.add(body)
-
-  // barra ondulada: bolinhas em volta da borda de baixo
-  const hem: THREE.Mesh[] = []
-  const HEM_N = 7
-  const HEM_Y = -0.6
-  for (let i = 0; i < HEM_N; i++) {
-    const a = (i / HEM_N) * Math.PI * 2
-    const bump = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), bodyMat)
-    bump.position.set(Math.cos(a) * 0.46, HEM_Y, Math.sin(a) * 0.42)
-    bump.scale.set(1, 0.8, 1)
-    inner.add(bump)
-    hem.push(bump)
-  }
-
-  // orelhas de gato: triângulos largos nas laterais do topo, com parte interna rosada
-  const ears: THREE.Group[] = []
-  for (const side of [-1, 1]) {
-    const ear = new THREE.Group()
-    ear.position.set(0.02, 0.44, 0.4 * side)
-    ear.rotation.x = 0.45 * side
-    const outer = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.36, 16), bodyMat)
-    outer.scale.set(0.8, 1, 0.7) // com profundidade: lê como triângulo de frente E de perfil
-    ear.add(outer)
-    const innerEar = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.22, 14), mat(def.beak))
-    innerEar.scale.set(0.35, 0.85, 0.55)
-    innerEar.position.set(0.12, -0.03, 0)
-    ear.add(innerEar)
-    inner.add(ear)
-    ears.push(ear)
-  }
-
-  // ponto na superfície frontal do corpo (elipsoide ~0.648 × 0.57 × 0.6)
-  const faceX = (y: number, z: number): number =>
-    0.648 * Math.sqrt(Math.max(0.05, 1 - (y / 0.57) ** 2 - (z / 0.6) ** 2))
-
-  // olhos assimétricos como no avatar: um em V e o outro um tracinho reto (I)
-  const eyeY = 0.16
-  for (const side of [-1, 1]) {
-    const eyeG = new THREE.Group()
-    eyeG.position.set(faceX(eyeY, 0.42) + 0.01, eyeY, 0.42 * side)
-    eyeG.rotation.y = -side * 0.85 // tangente à superfície — legível também de perfil
-    if (side === 1) {
-      // V: dois tracinhos formando bico pra baixo
-      for (const k of [-1, 1]) {
-        const seg = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), markMat)
-        seg.scale.set(0.6, 0.42, 1.35)
-        seg.position.set(0, 0.02, k * 0.055)
-        seg.rotation.x = -k * 0.7
-        eyeG.add(seg)
-      }
-    } else {
-      // I: tracinho deitado simples
-      const dash = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 8), markMat)
-      dash.scale.set(0.7, 0.45, 2.0)
-      eyeG.add(dash)
-    }
-    inner.add(eyeG)
-  }
-
-  // boquinha em zigue-zague (M): 4 tracinhos alternando inclinação, picos pra cima
-  const MOUTH_Z = [-0.16, -0.055, 0.055, 0.16]
-  for (let i = 0; i < MOUTH_Z.length; i++) {
-    const seg = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), markMat)
-    seg.scale.set(0.55, 0.4, 1.15)
-    seg.position.set(faceX(-0.1, MOUTH_Z[i]) + 0.01, -0.1, MOUTH_Z[i])
-    seg.rotation.y = -MOUTH_Z[i] * 1.8 // acompanha a curva do rosto
-    seg.rotation.x = (i % 2 === 0 ? -1 : 1) * 0.55
-    inner.add(seg)
-  }
-
-  let mode: BirdMode = 'idle'
-  let t = Math.random() * 10
-  let pressPulse = 0
-
-  function setMode(m: BirdMode): void {
-    mode = m
-  }
-
-  function pulse(): void {
-    pressPulse = 1
-  }
-
-  function update(dt: number): void {
-    t += dt
-
-    // a barra ondula sempre — é o que vende o "fantasma"
-    for (let i = 0; i < hem.length; i++) {
-      hem[i].position.y = HEM_Y + Math.sin(t * 3 + i * 1.7) * 0.025
-    }
-    // flutuação etérea constante
-    inner.position.y = Math.sin(t * 2.1) * 0.045
-
-    switch (mode) {
-      case 'fly': {
-        // fantasma não bate asa: ondula o corpo e abana o rabo de pano
-        inner.scale.set(1, 1 + Math.sin(t * 5.5) * 0.03, 1)
-        inner.rotation.z = Math.sin(t * 5.5) * 0.07
-        break
-      }
-      case 'dive': {
-        inner.scale.set(1.12, 0.9, 0.95)
-        inner.rotation.z = -0.18
-        break
-      }
-      case 'slide': {
-        inner.scale.set(1.04, 0.96, 1)
-        inner.rotation.z = 0
-        break
-      }
-      case 'crouch': {
-        inner.scale.set(1.08, 0.88, 1.04)
-        inner.rotation.z = 0.08
-        break
-      }
-      case 'swim': {
-        inner.scale.setScalar(1)
-        inner.rotation.z = 0.1 + Math.sin(t * 7) * 0.06
-        break
-      }
-      case 'sleep': {
-        const breathe = 1 + Math.sin(t * 1.6) * 0.025
-        inner.scale.set(breathe, 1 / breathe, 1)
-        inner.rotation.z = 0
-        break
-      }
-      default: {
-        // idle: respira e dá uma tremidinha de orelha de vez em quando
-        const breathe = 1 + Math.sin(t * 2.2) * 0.02
-        inner.scale.set(breathe, 1 / breathe, 1)
-        inner.rotation.z = 0
-        const twitch = Math.max(0, Math.sin(t * 0.9)) ** 8
-        ears[0].rotation.x = -0.45 - twitch * Math.sin(t * 30) * 0.12
-        ears[1].rotation.x = 0.45
-      }
-    }
-
-    if (pressPulse > 0.01) {
-      inner.scale.x *= 1 + 0.07 * pressPulse
-      inner.scale.y *= 1 - 0.1 * pressPulse
-      pressPulse *= Math.exp(-9 * dt)
-    }
-  }
-
-  function dispose(): void {
-    group.traverse((o) => {
-      const m = o as THREE.Mesh
-      if (m.geometry) m.geometry.dispose()
-    })
-    for (const m of mats.values()) m.dispose()
   }
 
   return { group, setMode, pulse, update, dispose }

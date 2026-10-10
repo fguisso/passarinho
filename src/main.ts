@@ -33,8 +33,27 @@ function goTitle(): void {
   ui.show('title')
 }
 
-function startGame(): void {
+let starting = false
+async function startGame(): Promise<void> {
+  if (starting) return
+  starting = true
   unlockAudio()
+  const play = document.getElementById('btn-play') as HTMLButtonElement
+  play.disabled = true
+  play.textContent = 'preparando voo...'
+  // Rebuild on each attempt so a transient model download failure can be retried.
+  game.setCharacter(save.character)
+  try {
+    await game.characterReady
+  } catch {
+    play.disabled = false
+    play.textContent = 'falha ao carregar. tentar novamente'
+    starting = false
+    return
+  }
+  play.disabled = false
+  play.textContent = 'tocar para voar'
+  starting = false
   if (!save.muted) {
     music.start()
     sfx.startWind()
@@ -167,15 +186,15 @@ goTitle()
 // ganchos de teste: ?fly pula direto para o voo, ?select abre a seleção,
 // ?auto liga um piloto automático (segura na descida, solta na subida)
 const testParams = new URLSearchParams(location.search)
-if (testParams.has('fly')) startGame()
+if (testParams.has('fly')) await startGame()
 else if (testParams.has('select')) openSelect()
 const autopilot = testParams.has('auto')
 if (testParams.has('build')) game.toggleBuild()
 // ?sim=N: simula N segundos de jogo com o piloto automático, de uma vez,
-// logando o estado — verificação determinística para testes headless
+// logando o estado - verificação determinística para testes headless
 const simSecs = Number(testParams.get('sim') ?? 0)
 if (simSecs > 0) {
-  startGame()
+  await startGame()
   let maxAir = 0
   let flights = 0
   let wasAir = false

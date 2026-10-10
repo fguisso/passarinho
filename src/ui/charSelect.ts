@@ -5,7 +5,7 @@ import { save, persist } from '../util/storage'
 
 /**
  * Viewer 3D do personagem: arraste (toque ou mouse) para girar de qualquer
- * lado, com inércia. Perspectiva de verdade — aqui o 3D brilha.
+ * lado, com inércia. Perspectiva de verdade - aqui o 3D brilha.
  */
 export class CharSelect {
   scene = new THREE.Scene()
@@ -21,6 +21,7 @@ export class CharSelect {
   private lastX = 0
   private lastY = 0
   private nameEl = document.getElementById('char-name')!
+  private chooseEl = document.getElementById('btn-choose') as HTMLButtonElement
   private dotsEl = document.getElementById('char-dots')!
 
   constructor() {
@@ -78,9 +79,26 @@ export class CharSelect {
     this.active.setMode('idle')
     this.holder.add(this.active.group)
     this.nameEl.textContent = CHARACTERS[this.current].name
+    const active = this.active
+    const index = this.current
+    this.chooseEl.disabled = !!active.ready
+    this.chooseEl.textContent = active.ready ? 'carregando personagem...' : 'voar com este'
+    if (active.ready) {
+      void active.ready.then(() => {
+        if (this.active !== active) return
+        this.chooseEl.disabled = false
+        this.chooseEl.textContent = 'voar com este'
+      }).catch(() => {
+        this.birds[index] = null
+        if (this.active !== active) return
+        this.nameEl.textContent = `${CHARACTERS[index].name} não carregou. Volte e tente novamente.`
+        this.chooseEl.textContent = 'personagem indisponível'
+        this.chooseEl.disabled = true
+      })
+    }
     Array.from(this.dotsEl.children).forEach((d, k) => d.classList.toggle('on', k === this.current))
     // giradinha de apresentação que termina de frente (integral de velY·e^-2.2t ≈ velY/2.2)
-    this.rotY = -0.9
+    this.rotY = CHARACTERS[this.current].kind === 'ghost' ? -2.0 : CHARACTERS[this.current].kind === 'rooster' ? -1.45 : -0.9
     this.velY = 2
   }
 
@@ -89,6 +107,7 @@ export class CharSelect {
   }
 
   choose(): void {
+    if (this.chooseEl.disabled) return
     save.character = this.current
     persist()
   }

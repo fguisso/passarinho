@@ -1,6 +1,6 @@
 # Passarinho 🐦
 
-Jogo web inspirado na mecânica do Tiny Wings — com arte, personagens, nome e
+Jogo web inspirado na mecânica do Tiny Wings - com arte, personagens, nome e
 música 100% originais. Segure para mergulhar, solte para voar, e chegue o mais
 longe que conseguir antes do pôr do sol.
 
@@ -35,7 +35,7 @@ subida) e `?sim=45` simula 45s de jogo de uma vez, logando o estado no console.
 
 **Modo construtor:** tecla `B` (ou `?build`) liga um overlay que numera ilhas
 e montanhas (`m3 · y14`), marca as nuvens com sua altura e as poças com sua
-largura, além de mostrar posição/velocidade do pássaro — útil para conferir
+largura, além de mostrar posição/velocidade do pássaro - útil para conferir
 terreno, moedas e nuvens fora do lugar.
 
 ## Stack
@@ -43,3 +43,66 @@ terreno, moedas e nuvens fora do lugar.
 Vite + TypeScript + three.js (um único renderer WebGL: mundo 2D com shader de
 listras + pássaro 3D low-poly procedural) · música ambiente gerada em tempo
 real com Web Audio (zero arquivos de áudio) · vite-plugin-pwa.
+
+
+## Vim
+
+O quinto personagem substitui Nandi mantendo o mesmo ID nos saves. É um
+fantasma de gatinho inspirado na referência 2D, com olho V, olho I e boca M.
+O corpo é um lençol aberto embaixo, com dobras e uma barra que ondula mais
+durante o voo. Os traços do rosto têm volume, curvas suaves e pontas arredondadas. O olho I
+faz uma piscada de 280 ms: vertical, ponto, horizontal, ponto e vertical.
+
+As orelhas foram extraídas do `kitten+ghost.obj` fornecido, com ajustes na
+posição e sombreamento interno. O restante do modelo foi construído em
+`src/render/vim.ts`. Para regenerar as orelhas a partir do arquivo original:
+
+```bash
+python3 scripts/prepare-vim-ears.py /caminho/kitten+ghost.obj
+node scripts/check-vim.mjs
+```
+
+## Zé
+
+Sexto personagem, modelado a partir do `Rooster.gltf` fornecido. O tronco é
+arredondado, o pescoço é encurtado, as patas são removidas e as asas recebem
+pivôs de animação. A cabeça foi levemente ampliada e o corpo suavizado,
+preservando o rosto, a crista, as penas e suas texturas originais. A região
+antes ocupada pelas patas é fechada e recebe a plumagem do peito. A primeira variante de textura foi mantida em 2048 px,
+comprimida como JPEG dentro do GLB.
+
+- `public/models/ze/rooster-base.glb`: malha de origem preparada para o jogo.
+- `src/render/rooster.ts`: deformação do corpo e animação das asas e da cauda.
+- `artifacts/ze.glb`: modelo remodelado exportado na pose de descanso, sem animações.
+
+Para conferir, abra `?select` e escolha Zé. O modelo também faz parte do cache
+offline do PWA. O carregamento precisa terminar antes de iniciar a partida.
+
+Verificação da geometria e nova exportação (Node 22.18+):
+
+```bash
+node scripts/check-rooster.mjs
+node scripts/check-rooster.mjs --export
+```
+
+Para regenerar o asset de origem a partir da pasta fornecida (macOS, usa `sips`):
+
+```bash
+node scripts/prepare-rooster.mjs /caminho/para/Rooster
+```
+
+### Zé Pastel
+
+Sétimo personagem, uma cópia do Zé com corpo e cauda turquesa, crista rosa,
+detalhes rosa nas asas e pescoço e bico em creme. A paleta é aplicada apenas ao
+material da variante, com contraste reduzido na plumagem. A textura compartilhada,
+a geometria, as animações e o material do Zé original permanecem iguais.
+A variante está disponível ao lado do Zé na seleção de personagens.
+
+### Zé Fofo
+
+Oitavo personagem, outra cópia com a paleta do Zé Pastel. A parte exposta da
+cabeça é substituída por formas arredondadas na cabeça, crista, bico e barbela,
+com dois olhos cartoon que piscam. A malha do corpo e as penas, incluindo
+posições, normais de iluminação, UVs e animações, permanecem iguais à variante
+Pastel. O Zé e o Zé Pastel continuam disponíveis sem essas alterações.

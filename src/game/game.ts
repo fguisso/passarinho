@@ -77,6 +77,10 @@ export class Game {
     if (this.bird) this.syncBirdView()
   }
 
+  get characterReady(): Promise<void> {
+    return this.birdView.ready ?? Promise.resolve()
+  }
+
   setHolding(h: boolean): void {
     if (h && !this.holding && this.state === 'playing') {
       // feedback imediato do toque: o pássaro "se encolhe" e dá um tic sonoro
@@ -235,7 +239,7 @@ export class Game {
     } else if (this.bird.inWater) {
       this.birdView.setMode('swim')
     } else if (this.bird.grounded) {
-      // agachado quando o jogador segura — o toque fica legível no pássaro
+      // agachado quando o jogador segura - o toque fica legível no pássaro
       this.birdView.setMode(this.state === 'idle' ? 'idle' : this.holding ? 'crouch' : 'slide')
     } else {
       this.birdView.setMode(this.holding ? 'dive' : 'fly')
@@ -245,7 +249,7 @@ export class Game {
     this.effects.feverTrail(this.renderX, this.renderY + 0.75, dt, this.scoring.fever)
     this.effects.update(dt)
 
-    // câmera + cenário + luz — o chão de referência olha também para onde o
+    // câmera + cenário + luz - o chão de referência olha também para onde o
     // pássaro vai cair, para o vale de pouso nunca sair da tela
     const groundNow = this.terrain.heightAt(this.renderX)
     const groundAhead = this.terrain.heightAt(this.renderX + Math.max(0, this.bird.vx) * 0.45)
