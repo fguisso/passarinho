@@ -27,11 +27,28 @@
           </div>
         </div>
         <div class="hud-right">
+          <button id="btn-pause" class="btn btn-soft" type="button" aria-label="Pausar jogo" aria-pressed="false"><span aria-hidden="true">⏸</span> pausar</button>
           <div id="sun-meter"><div id="sun-track"></div><div id="sun-dot">☀️</div></div>
         </div>
       </div>
       <div id="fever-banner">✨ FEVER! pontos em dobro ✨</div>
       <div id="toasts"></div>
+      <section id="pause-notice" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+        <h2 id="pause-title">voo pausado</h2>
+        <p class="pause-subtitle">respire um pouco. seu voo espera por você.</p>
+        <button id="btn-resume" class="btn pause-primary" type="button">▶ continuar voo</button>
+        <details class="pause-settings" open>
+          <summary>configurações de som</summary>
+          <label for="pause-music"><span>música</span><input id="pause-music" type="checkbox" /></label>
+          <label for="pause-effects"><span>efeitos e vento</span><input id="pause-effects" type="checkbox" /></label>
+        </details>
+        <div class="pause-actions">
+          <button id="btn-restart" class="btn btn-soft" type="button">reiniciar voo</button>
+          <button id="btn-pause-menu" class="btn btn-soft" type="button">voltar ao menu</button>
+        </div>
+        <p class="pause-note">reiniciar ou sair encerra este voo.</p>
+        <p id="pause-error" role="status" hidden></p>
+      </section>
     </div>
 
     <!-- Tela de título -->
@@ -41,7 +58,7 @@
         <h1 class="logo-quote">eles passarão, eu
           <span class="logo-word"><span class="lw" style="--d:0s;--r:-4deg">p</span><span class="lw" style="--d:.08s;--r:3deg">a</span><span class="lw" style="--d:.16s;--r:-2deg">s</span><span class="lw" style="--d:.24s;--r:4deg">s</span><span class="lw" style="--d:.32s;--r:-3deg">a</span><span class="lw" style="--d:.4s;--r:2deg">r</span><span class="lw" style="--d:.48s;--r:-4deg">i</span><span class="lw" style="--d:.56s;--r:3deg">n</span><span class="lw" style="--d:.64s;--r:-2deg">h</span><span class="lw" style="--d:.72s;--r:4deg">o</span></span><span class="logo-bird">🐦</span>
         </h1>
-        <p class="logo-author">— Mário Quintana</p>
+        <p class="logo-author">- Mário Quintana</p>
         <p class="tagline">deslize pelas colinas, voe até o pôr do sol</p>
         <p id="title-day" class="day-note"></p>
         <button id="btn-play" class="btn btn-big">tocar para voar</button>
@@ -79,15 +96,15 @@
       <div class="title-card help-card">
         <h2 class="go-title">como jogar 🐦</h2>
         <div class="help-list">
-          <div class="h"><span>👆</span><div><b>controle</b> — segure (toque, clique ou espaço) para fechar as asas e mergulhar; solte para planar. Segure na descida da colina e solte um pouco antes do topo para ser arremessado bem alto.</div></div>
-          <div class="h"><span>💫</span><div><b>perfeita</b> — pousar suave numa descida, com o dedo na tela, casando o voo com a curva da colina. Vale +10 e mantém sua sequência.</div></div>
-          <div class="h"><span>🔥</span><div><b>fever</b> — 3 perfeitas seguidas ligam o fever: todos os pontos valem em dobro enquanto você não errar um pouso. Errar (ou cair na água) desliga.</div></div>
-          <div class="h"><span>🌅</span><div><b>o sol</b> — a barra no topo é o dia passando. Quando o sol se põe, o passarinho dorme e o voo acaba. Seja rápido!</div></div>
-          <div class="h"><span>🏝️</span><div><b>ilhas</b> — o mundo é uma fileira de ilhas separadas por pocinhas d'água. Chegar numa ilha nova empurra o sol para trás (mais ainda se estiver em fever). Cair na água só te atrasa um pouquinho.</div></div>
-          <div class="h"><span>🌱</span><div><b>sementes</b> — as bolinhas douradas pelo caminho. Cada uma vale +3.</div></div>
-          <div class="h"><span>☁️</span><div><b>nuvens</b> — flutuam logo acima dos topos. Encostar numa vale +20 — só os voos mais caprichados chegam lá.</div></div>
-          <div class="h"><span>🪺</span><div><b>ninho</b> — complete os trios de missões (aparecem no fim de cada voo) para melhorar seu ninho. Cada nível multiplica TODOS os pontos: ninho ×2, ×3…</div></div>
-          <div class="h"><span>📅</span><div><b>o mundo de hoje</b> — as colinas, as cores e a melodia mudam a cada dia. Amanhã é outro mundo.</div></div>
+          <div class="h"><span>👆</span><div><b>controle</b> - segure (toque, clique ou espaço) para fechar as asas e mergulhar; solte para planar. Segure na descida da colina e solte um pouco antes do topo para ser arremessado bem alto.</div></div>
+          <div class="h"><span>💫</span><div><b>perfeita</b> - pousar suave numa descida, com o dedo na tela, casando o voo com a curva da colina. Vale +10 e mantém sua sequência.</div></div>
+          <div class="h"><span>🔥</span><div><b>fever</b> - 3 perfeitas seguidas ligam o fever: todos os pontos valem em dobro enquanto você não errar um pouso. Errar (ou cair na água) desliga.</div></div>
+          <div class="h"><span>🌅</span><div><b>o sol</b> - a barra no topo é o dia passando. Quando o sol se põe, o passarinho dorme e o voo acaba. Seja rápido!</div></div>
+          <div class="h"><span>🏝️</span><div><b>ilhas</b> - o mundo é uma fileira de ilhas separadas por pocinhas d'água. Chegar numa ilha nova empurra o sol para trás (mais ainda se estiver em fever). Cair na água só te atrasa um pouquinho.</div></div>
+          <div class="h"><span>🌱</span><div><b>sementes</b> - as bolinhas douradas pelo caminho. Cada uma vale +3.</div></div>
+          <div class="h"><span>☁️</span><div><b>nuvens</b> - flutuam logo acima dos topos. Encostar numa vale +20 - só os voos mais caprichados chegam lá.</div></div>
+          <div class="h"><span>🪺</span><div><b>ninho</b> - complete os trios de missões (aparecem no fim de cada voo) para melhorar seu ninho. Cada nível multiplica TODOS os pontos: ninho ×2, ×3…</div></div>
+          <div class="h"><span>📅</span><div><b>o mundo de hoje</b> - as colinas, as cores e a melodia mudam a cada dia. Amanhã é outro mundo.</div></div>
         </div>
         <button id="btn-help-back" class="btn btn-big">entendi!</button>
       </div>

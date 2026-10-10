@@ -5,9 +5,11 @@ export interface SaveData {
   character: number
   missionsDone: string[]
   muted: boolean
+  musicMuted: boolean
+  effectsMuted: boolean
 }
 
-const defaults: SaveData = { bestScore: 0, character: 0, missionsDone: [], muted: false }
+const defaults: SaveData = { bestScore: 0, character: 0, missionsDone: [], muted: false, musicMuted: false, effectsMuted: false }
 
 function load(): SaveData {
   try {
@@ -25,6 +27,6 @@ export function persist(): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(save))
   } catch {
-    /* armazenamento indisponível (modo privado) — o jogo segue sem salvar */
+    /* armazenamento indisponível (modo privado) - o jogo segue sem salvar */
   }
 }

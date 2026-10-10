@@ -12,14 +12,14 @@ import { save, persist } from './util/storage'
 
 registerSW({ immediate: true })
 
-type AppState = 'title' | 'select' | 'playing' | 'gameover'
+type AppState = 'title' | 'select' | 'playing' | 'paused' | 'gameover'
 
 const canvas = document.getElementById('game') as HTMLCanvasElement
 const sceneMgr = new SceneManager(canvas)
 const ui = new UI()
 const music = new Music()
 const sfx = new Sfx()
-sfx.enabled = !save.muted
+sfx.enabled = !save.muted && !save.effectsMuted
 const game = new Game(ui, music, sfx)
 const charSelect = new CharSelect()
 
@@ -27,9 +27,13 @@ let state: AppState = 'title'
 
 function goTitle(): void {
   state = 'title'
+  music.stop()
+  sfx.setWind(0)
+  game.setHolding(false)
+  setPauseUI(false)
   game.resetRun()
   ui.setTitleInfo(save.bestScore, nestLevel())
-  ui.setSoundLabel(!save.muted)
+  applyAudioSettings()
   ui.show('title')
 }
 
@@ -37,6 +41,8 @@ let starting = false
 async function startGame(): Promise<void> {
   if (starting) return
   starting = true
+  setPauseBusy(true)
+  document.getElementById('pause-error')!.hidden = true
   unlockAudio()
   const play = document.getElementById('btn-play') as HTMLButtonElement
   play.disabled = true
@@ -49,18 +55,21 @@ async function startGame(): Promise<void> {
     play.disabled = false
     play.textContent = 'falha ao carregar. tentar novamente'
     starting = false
+    setPauseBusy(false)
+    const error = document.getElementById('pause-error')!
+    error.textContent = 'Não foi possível carregar. Tente reiniciar novamente.'
+    error.hidden = false
     return
   }
   play.disabled = false
   play.textContent = 'tocar para voar'
   starting = false
-  if (!save.muted) {
-    music.start()
-    sfx.startWind()
-  }
+  setPauseBusy(false)
   game.resetRun()
   game.startRun()
   state = 'playing'
+  applyAudioSettings()
+  setPauseUI(false)
   ui.show('hud')
 }
 
@@ -69,6 +78,80 @@ function openSelect(): void {
   charSelect.setCharacter(charSelect.current)
   ui.show('select')
 }
+
+const pauseButton = document.getElementById('btn-pause') as HTMLButtonElement
+const pauseNotice = document.getElementById('pause-notice')!
+function setPauseUI(paused: boolean): void {
+  pauseButton.innerHTML = paused ? '<span aria-hidden="true">▶</span> continuar' : '<span aria-hidden="true">⏸</span> pausar'
+  pauseButton.setAttribute('aria-label', paused ? 'Continuar jogo' : 'Pausar jogo')
+  pauseButton.setAttribute('aria-pressed', String(paused))
+  pauseNotice.hidden = !paused
+  pauseButton.inert = paused
+  if (paused) {
+    syncAudioSettings()
+    document.getElementById('btn-resume')!.focus()
+  } else if (state === 'playing') pauseButton.focus()
+}
+function togglePause(): void {
+  if (starting || (state !== 'playing' && state !== 'paused')) return
+  const paused = state === 'playing'
+  game.setHolding(false)
+  state = paused ? 'paused' : 'playing'
+  setPauseUI(paused)
+  if (paused) {
+    music.stop()
+    sfx.setWind(0)
+  } else {
+    unlockAudio()
+    applyAudioSettings()
+  }
+}
+pauseButton.addEventListener('pointerdown', e => e.stopPropagation())
+pauseButton.addEventListener('click', e => {
+  e.stopPropagation()
+  togglePause()
+})
+
+function setPauseBusy(busy: boolean): void {
+  for (const id of ['btn-pause', 'btn-resume', 'btn-restart', 'btn-pause-menu']) {
+    (document.getElementById(id) as HTMLButtonElement).disabled = busy
+  }
+  document.getElementById('btn-restart')!.textContent = busy ? 'preparando voo...' : 'reiniciar voo'
+}
+const musicSetting = document.getElementById('pause-music') as HTMLInputElement
+const effectsSetting = document.getElementById('pause-effects') as HTMLInputElement
+function syncAudioSettings(): void {
+  musicSetting.checked = !save.muted && !save.musicMuted
+  effectsSetting.checked = !save.muted && !save.effectsMuted
+}
+function applyAudioSettings(): void {
+  sfx.enabled = !save.muted && !save.effectsMuted
+  if (state === 'playing' && !save.muted && !save.musicMuted) music.start()
+  else music.stop()
+  if (state === 'playing' && sfx.enabled) sfx.startWind()
+  else sfx.setWind(0)
+  ui.setSoundLabel(!save.muted && (!save.musicMuted || !save.effectsMuted))
+}
+for (const setting of [musicSetting, effectsSetting]) setting.addEventListener('change', () => {
+  save.musicMuted = !musicSetting.checked
+  save.effectsMuted = !effectsSetting.checked
+  save.muted = false
+  persist()
+  applyAudioSettings()
+})
+pauseNotice.addEventListener('pointerdown', e => e.stopPropagation())
+pauseNotice.addEventListener('click', e => e.stopPropagation())
+for (const [id, action] of [
+  ['btn-resume', togglePause], ['btn-restart', startGame], ['btn-pause-menu', goTitle],
+] as const) document.getElementById(id)!.addEventListener('click', () => { void action() })
+pauseNotice.addEventListener('keydown', e => {
+  if (e.key !== 'Tab') return
+  const controls = Array.from(pauseNotice.querySelectorAll<HTMLElement>('button:not(:disabled), summary, input'))
+    .filter(control => control.getClientRects().length > 0)
+  const first = controls[0], last = controls.at(-1)!
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+})
 
 // ---------- botões ----------
 const on = (id: string, fn: () => void) => {
@@ -94,12 +177,11 @@ on('btn-help-back', () => {
   goTitle()
 })
 on('btn-sound', () => {
-  save.muted = !save.muted
+  const anySound = !save.muted && (!save.musicMuted || !save.effectsMuted)
+  save.muted = anySound
+  if (!anySound) { save.musicMuted = false; save.effectsMuted = false }
   persist()
-  sfx.enabled = !save.muted
-  ui.setSoundLabel(!save.muted)
-  if (save.muted) music.stop()
-  else if (state === 'playing') music.start()
+  applyAudioSettings()
 })
 on('btn-back', goTitle)
 on('btn-prev', () => charSelect.next(-1))
@@ -124,6 +206,11 @@ window.addEventListener('pointerup', () => press(false))
 window.addEventListener('pointercancel', () => press(false))
 window.addEventListener('blur', () => press(false))
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape') {
+    if (!e.repeat) togglePause()
+    return
+  }
+  if ((e.target as HTMLElement).closest('button, input, summary')) return
   if (e.code === 'KeyB') game.toggleBuild() // modo construtor
   if (e.code === 'KeyP') game.toggleBuildPause() // pause de dev (só no construtor)
   if (e.code === 'Space' || e.code === 'ArrowDown') {
@@ -140,7 +227,7 @@ window.addEventListener('keyup', (e) => {
 document.addEventListener(
   'touchmove',
   (e) => {
-    if (!(e.target as HTMLElement).closest('.help-card')) e.preventDefault()
+    if (!(e.target as HTMLElement).closest('.help-card, #pause-notice')) e.preventDefault()
   },
   { passive: false }
 )
@@ -150,7 +237,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     press(false)
     music.stop()
-  } else if (state === 'playing' && !save.muted) {
+  } else if (state === 'playing' && !save.muted && !save.musicMuted) {
     music.start()
   }
 })
@@ -169,6 +256,11 @@ function loop(now: number): void {
   if (state === 'select') {
     charSelect.update(dt)
     charSelect.render(sceneMgr.renderer, sceneMgr.aspect)
+    return
+  }
+
+  if (state === 'paused') {
+    game.render(sceneMgr.renderer)
     return
   }
 
