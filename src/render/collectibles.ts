@@ -18,7 +18,7 @@ interface Cloud {
 const COIN_R = 1.4
 const CLOUD_R = 3.4
 const CLOUD_Z = -1.2 // na frente do terreno (-2), atrás do pássaro (0)
-const MAX_COIN_INSTANCES = 256
+const MAX_COIN_INSTANCES = 2048
 
 function makeCloudMesh(): THREE.Group {
   const g = new THREE.Group()
@@ -43,7 +43,7 @@ function makeCloudMesh(): THREE.Group {
   return g
 }
 
-/** Sementes (moedas) e nuvens — geradas por ilha, desenhadas com instancing/pooling. */
+/** Sementes (moedas) e nuvens - geradas por ilha, desenhadas com instancing/pooling. */
 export class Collectibles {
   private coins: Coin[] = []
   private clouds: Cloud[] = []
@@ -52,6 +52,7 @@ export class Collectibles {
   private cloudPool: THREE.Group[] = []
   private dummy = new THREE.Object3D()
   private time = 0
+  private fixed = false
 
   constructor(private scene: THREE.Scene, private terrain: Terrain, private seed: number) {
     const geo = new THREE.SphereGeometry(0.4, 8, 6)
@@ -64,6 +65,29 @@ export class Collectibles {
     this.coinMesh.position.z = -1
     scene.add(this.coinMesh)
     for (let i = 0; i < 8; i++) this.cloudPool.push(makeCloudMesh())
+  }
+
+  snapshot(islands: number): { coins: { x: number; y: number }[]; clouds: { x: number; y: number }[] } {
+    for (let i = this.generatedUpTo + 1; i < islands; i++) this.generateIsland(i)
+    return { coins: this.coins.map(({ x, y }) => ({ x, y })), clouds: this.clouds.map(({ x, y }) => ({ x, y })) }
+  }
+
+  load(data: { coins: { x: number; y: number }[]; clouds: { x: number; y: number }[] }): void {
+    for (const c of this.clouds) if (c.mesh) { this.scene.remove(c.mesh); this.cloudPool.push(c.mesh) }
+    this.coins = data.coins.map(p => ({ ...p, taken: false }))
+    this.clouds = data.clouds.map(p => ({ ...p, touched: false, mesh: null }))
+    while (this.cloudPool.length < Math.min(200, data.clouds.length)) this.cloudPool.push(makeCloudMesh())
+    this.fixed = true
+  }
+
+  dispose(): void {
+    const meshes = [...this.cloudPool, ...this.clouds.flatMap(c => c.mesh ? [c.mesh] : []), this.coinMesh]
+    const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>()
+    for (const mesh of meshes) {
+      this.scene.remove(mesh)
+      mesh.traverse(o => { if (o instanceof THREE.Mesh) { geometries.add(o.geometry); for (const m of Array.isArray(o.material) ? o.material : [o.material]) materials.add(m) } })
+    }
+    geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose())
   }
 
   /** nuvens para o modo construtor */
@@ -102,7 +126,7 @@ export class Collectibles {
           this.coins.push({ x, y: p.y + 2.5 + arc, taken: false })
         }
       }
-      // nuvem numa altura consistente, logo acima dos topos — alcançável
+      // nuvem numa altura consistente, logo acima dos topos - alcançável
       // num bom lançamento e sempre enquadrada pela câmera
       if (rng() < 0.25) {
         this.clouds.push({ x: p.x + (rng() - 0.5) * 6, y: p.y + 8 + rng() * 2, touched: false, mesh: null })
@@ -124,7 +148,7 @@ export class Collectibles {
     // gera ilhas conforme a câmera avança
     const aheadIsland = this.terrain.islands.findIndex((il) => il.gapEndX > camX + viewW)
     const needed = aheadIsland === -1 ? this.terrain.islands.length - 1 : aheadIsland
-    for (let i = this.generatedUpTo + 1; i <= needed; i++) this.generateIsland(i)
+    for (let i = this.generatedUpTo + 1; !this.fixed && i <= needed; i++) this.generateIsland(i)
 
     const from = camX - viewW * 0.7
     const to = camX + viewW * 0.7

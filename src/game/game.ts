@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Terrain } from './terrain'
+import { generatedLevel, validateLevel, type LevelDocument } from './level'
 import { Bird, makeBird, stepBird, birdSpeed, MAX_SPEED } from './physics'
 import { Sun } from './sun'
 import { Scoring } from './scoring'
@@ -47,6 +48,8 @@ export class Game {
   private coinStreakTimer = 0
   private endTimer = 0
   private timeScale = 1
+  testLevel: LevelDocument | null = null
+  testResult = ''
   state: RunState = 'idle'
   lastEvaluation: RunEvaluation | null = null
   isRecord = false
@@ -63,6 +66,31 @@ export class Game {
     this.effects = new Effects(this.scene)
     this.dirLight = makeLights(this.scene).dir
     this.setCharacter(save.character)
+    this.resetRun()
+  }
+
+  createEditorLevel(): LevelDocument {
+    const level = generatedLevel()
+    const terrain = new Terrain(level.seed)
+    terrain.island(2)
+    const items = new Collectibles(new THREE.Scene(), terrain, level.seed)
+    Object.assign(level, items.snapshot(3))
+    items.dispose()
+    return level
+  }
+
+  loadLevel(level: LevelDocument | null): void {
+    const document = level ? validateLevel(level) : null
+    this.terrainR.dispose()
+    this.collectibles.dispose()
+    this.testLevel = document
+    this.terrain = new Terrain(document?.seed ?? dailySeed())
+    if (document) this.terrain.load(document.points, document.islands)
+    this.terrainR = new TerrainRenderer(this.scene, this.terrain)
+    this.collectibles = new Collectibles(this.scene, this.terrain, document?.seed ?? dailySeed())
+    if (document) this.collectibles.load(document)
+    this.buildOverlay.setEnabled(false)
+    this.buildPaused = false
     this.resetRun()
   }
 
@@ -91,7 +119,9 @@ export class Game {
   }
 
   resetRun(): void {
-    this.bird = makeBird(4, this.terrain)
+    this.testResult = ''
+    this.accumulator = 0
+    this.bird = makeBird(this.testLevel?.startX ?? 4, this.terrain)
     this.sun = new Sun()
     this.scoring = new Scoring(nestLevel())
     this.collectibles.reset()
@@ -160,6 +190,12 @@ export class Game {
 
   /** retorna true enquanto a partida segue viva */
   update(dt: number): boolean {
+    if (this.testLevel && this.state === 'playing' && this.bird.x >= this.testLevel.finishX) {
+      this.testResult = 'Percurso concluído! Você voltou à edição.'
+      this.state = 'ended'
+      this.setHolding(false)
+      return false
+    }
     const playing = this.state === 'playing'
     const ending = this.state === 'ending'
 
@@ -302,6 +338,7 @@ export class Game {
   }
 
   private finishRun(): void {
+    if (this.testLevel) { this.testResult = 'O sol se pôs. Ajuste o percurso ou tente novamente.'; return }
     const stats = this.scoring.stats
     this.isRecord = stats.score > save.bestScore
     if (this.isRecord) {

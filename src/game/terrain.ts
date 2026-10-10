@@ -24,13 +24,14 @@ export interface IslandInfo {
 
 /**
  * Terreno definido por pontos de controle (vales e topos) com interpolação
- * cosseno — derivada zero em cada extremo, colinas suaves perfeitas para
+ * cosseno - derivada zero em cada extremo, colinas suaves perfeitas para
  * deslizar. Tudo determinístico a partir da seed do dia.
  */
 export class Terrain {
   readonly pts: ControlPt[] = []
   readonly islands: IslandInfo[] = []
   private genX = 0
+  private fixed = false
 
   constructor(private seed: number) {
     // plataforma inicial suave antes da primeira ilha
@@ -39,11 +40,18 @@ export class Terrain {
     this.ensure(600)
   }
 
+  load(points: ControlPt[], islands: IslandInfo[]): void {
+    this.pts.splice(0, this.pts.length, ...structuredClone(points))
+    this.islands.splice(0, this.islands.length, ...structuredClone(islands))
+    this.fixed = true
+  }
+
   islandSeed(i: number): number {
     return (this.seed ^ Math.imul(i + 1, 0x9e3779b9)) >>> 0
   }
 
   ensure(x: number): void {
+    if (this.fixed) return
     while (this.genX < x + 400) this.generateIsland()
   }
 
@@ -92,7 +100,7 @@ export class Terrain {
     const endX = x
     this.pts.push({ x, y: SEABED_Y, peak: false })
 
-    // poça entre ilhas — curta: cair é uma pausa de ~1s, não uma travessia
+    // poça entre ilhas - curta: cair é uma pausa de ~1s, não uma travessia
     const gap = 12 + Math.min(i * 2, 10) + rng() * 5
     const gapEndX = endX + gap
 
@@ -115,6 +123,7 @@ export class Terrain {
 
   heightAt(x: number): number {
     this.ensure(x)
+    x = Math.max(this.pts[0].x, Math.min(this.pts.at(-1)!.x, x))
     const k = this.segmentAt(x)
     const a = this.pts[k]
     const b = this.pts[k + 1]
@@ -125,6 +134,7 @@ export class Terrain {
 
   slopeAt(x: number): number {
     this.ensure(x)
+    x = Math.max(this.pts[0].x, Math.min(this.pts.at(-1)!.x, x))
     const k = this.segmentAt(x)
     const a = this.pts[k]
     const b = this.pts[k + 1]
@@ -144,6 +154,7 @@ export class Terrain {
   }
 
   island(i: number): IslandInfo {
+    if (this.fixed) return this.islands[Math.min(i, this.islands.length - 1)]
     while (this.islands.length <= i) this.generateIsland()
     return this.islands[i]
   }

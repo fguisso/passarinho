@@ -17,7 +17,9 @@
 
   <div id="ui">
     <!-- HUD durante o jogo -->
+    <div id="editor" class="screen"></div>
     <div id="hud" class="screen">
+      <button id="btn-return-editor" class="btn btn-soft" hidden>← voltar ao editor</button>
       <div class="hud-top">
         <div class="hud-left">
           <div id="hud-score" class="hud-score">0</div>
@@ -44,6 +46,7 @@
         </details>
         <div class="pause-actions">
           <button id="btn-restart" class="btn btn-soft" type="button">reiniciar voo</button>
+          <button id="btn-pause-editor" class="btn btn-soft" type="button" hidden>voltar ao editor</button>
           <button id="btn-pause-menu" class="btn btn-soft" type="button">voltar ao menu</button>
         </div>
         <p class="pause-note">reiniciar ou sair encerra este voo.</p>
@@ -63,6 +66,7 @@
         <p id="title-day" class="day-note"></p>
         <button id="btn-play" class="btn btn-big">tocar para voar</button>
         <div class="title-row">
+          <button id="btn-editor" class="btn btn-soft">criar percurso</button>
           <button id="btn-chars" class="btn btn-soft">personagens</button>
           <button id="btn-help" class="btn btn-soft">como jogar</button>
           <button id="btn-sound" class="btn btn-soft">som: lig.</button>

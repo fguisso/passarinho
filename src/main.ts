@@ -4,6 +4,7 @@ import { SceneManager } from './render/scene'
 import { Game } from './game/game'
 import { UI } from './ui/screens'
 import { CharSelect } from './ui/charSelect'
+import { LevelEditor } from './ui/editor'
 import { Music } from './audio/music'
 import { Sfx } from './audio/sfx'
 import { unlockAudio } from './audio/ctx'
@@ -12,7 +13,7 @@ import { save, persist } from './util/storage'
 
 registerSW({ immediate: true })
 
-type AppState = 'title' | 'select' | 'playing' | 'paused' | 'gameover'
+type AppState = 'editor' | 'title' | 'select' | 'playing' | 'paused' | 'gameover'
 
 const canvas = document.getElementById('game') as HTMLCanvasElement
 const sceneMgr = new SceneManager(canvas)
@@ -24,8 +25,12 @@ const game = new Game(ui, music, sfx)
 const charSelect = new CharSelect()
 
 let state: AppState = 'title'
+let editor: LevelEditor | null = null
 
 function goTitle(): void {
+  if (game.testLevel) game.loadLevel(null)
+  document.getElementById('btn-return-editor')!.hidden = true
+  document.getElementById('btn-pause-editor')!.hidden = true
   state = 'title'
   music.stop()
   sfx.setWind(0)
@@ -71,6 +76,24 @@ async function startGame(): Promise<void> {
   applyAudioSettings()
   setPauseUI(false)
   ui.show('hud')
+}
+
+function openEditor(message = ''): void {
+  if (starting) return
+  state = 'editor'
+  game.setHolding(false)
+  music.stop()
+  sfx.setWind(0)
+  setPauseUI(false)
+  if (!editor) editor = new LevelEditor(() => game.createEditorLevel(), async level => {
+    game.loadLevel(level)
+    await startGame()
+    if (state !== 'playing') throw Error('Não foi possível carregar o personagem. Tente testar novamente.')
+    document.getElementById('btn-return-editor')!.hidden = false
+    document.getElementById('btn-pause-editor')!.hidden = false
+  }, goTitle)
+  ui.show('editor')
+  editor.show(message)
 }
 
 function openSelect(): void {
@@ -168,6 +191,12 @@ const on = (id: string, fn: () => void) => {
 let helpOpen = false
 on('btn-play', startGame)
 on('btn-chars', openSelect)
+on('btn-editor', () => openEditor())
+for (const id of ['btn-return-editor', 'btn-pause-editor']) {
+  const button = document.getElementById(id)!
+  button.addEventListener('pointerdown', e => e.stopPropagation())
+  button.addEventListener('click', e => { e.stopPropagation(); openEditor('Teste encerrado. Suas alterações estão preservadas.') })
+}
 on('btn-help', () => {
   helpOpen = true
   ui.show('help')
@@ -206,6 +235,7 @@ window.addEventListener('pointerup', () => press(false))
 window.addEventListener('pointercancel', () => press(false))
 window.addEventListener('blur', () => press(false))
 window.addEventListener('keydown', (e) => {
+  if (state === 'editor') return
   if (e.code === 'Escape') {
     if (!e.repeat) togglePause()
     return
@@ -227,7 +257,7 @@ window.addEventListener('keyup', (e) => {
 document.addEventListener(
   'touchmove',
   (e) => {
-    if (!(e.target as HTMLElement).closest('.help-card, #pause-notice')) e.preventDefault()
+    if (!(e.target as HTMLElement).closest('.help-card, #pause-notice, .editor-inspector')) e.preventDefault()
   },
   { passive: false }
 )
@@ -249,6 +279,7 @@ function loop(now: number): void {
   const dt = Math.min(1 / 30, (now - last) / 1000)
   last = now
 
+  if (state === 'editor') return
   game.setAspect(sceneMgr.aspect)
   if (autopilot && state === 'playing') {
     game.setHolding(game.terrain.slopeAt(game.bird.x) < -0.05)
@@ -267,6 +298,7 @@ function loop(now: number): void {
   // pause do modo construtor: dt=0 congela física, sol e câmera, mas o
   // overlay continua atualizando para leitura
   const alive = game.update(game.buildPaused ? 0 : dt)
+  if (state === 'playing' && !alive && game.testLevel) { openEditor(game.testResult); return }
   if (state === 'playing' && !alive) {
     state = 'gameover'
     music.setFever(false)
@@ -278,7 +310,8 @@ goTitle()
 // ganchos de teste: ?fly pula direto para o voo, ?select abre a seleção,
 // ?auto liga um piloto automático (segura na descida, solta na subida)
 const testParams = new URLSearchParams(location.search)
-if (testParams.has('fly')) await startGame()
+if (testParams.has('editor')) openEditor()
+else if (testParams.has('fly')) await startGame()
 else if (testParams.has('select')) openSelect()
 const autopilot = testParams.has('auto')
 if (testParams.has('build')) game.toggleBuild()

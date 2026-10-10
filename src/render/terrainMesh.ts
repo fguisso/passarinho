@@ -87,6 +87,14 @@ export class TerrainRenderer {
     scene.add(this.water)
   }
 
+  dispose(): void {
+    this.scene.remove(this.group, this.water)
+    for (const mesh of [...this.pool, ...Array.from(this.chunks.values(), c => c.mesh)]) mesh.geometry.dispose()
+    this.materials.forEach(m => m.dispose())
+    this.water.geometry.dispose()
+    ;(this.water.material as THREE.Material).dispose()
+  }
+
   private materialFor(island: number): THREE.ShaderMaterial {
     const key = Math.max(0, island)
     let m = this.materials.get(key)

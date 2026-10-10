@@ -106,3 +106,30 @@ cabeça é substituída por formas arredondadas na cabeça, crista, bico e barbe
 com dois olhos cartoon que piscam. A malha do corpo e as penas, incluindo
 posições, normais de iluminação, UVs e animações, permanecem iguais à variante
 Pastel. O Zé e o Zé Pastel continuam disponíveis sem essas alterações.
+
+## Editor de percursos
+
+No menu principal, escolha **criar percurso**, ou abra `?editor`.
+A primeira versão parte de três ilhas do mundo gerado do dia e inclui:
+
+- Selecionar e arrastar topos e vales, ou inserir pontos com a ferramenta colina.
+- Colocar, mover e remover sementes e nuvens; ajustar posição e altura no painel.
+- Zoom com a roda do mouse, navegação arrastando o fundo e barra de posição.
+- Desfazer/refazer, incluindo Ctrl+Z e Ctrl+Shift+Z.
+- Um rascunho salvo localmente no navegador e exportação/importação JSON.
+- Teste com a física e os personagens do jogo, sem registrar recordes ou missões.
+- Retorno ao editor durante o teste, na pausa, ao chegar ao fim ou ao anoitecer.
+
+As alterações são salvas pelo botão **salvar**. Sair para o menu mantém a
+edição em memória; recarregar a página recupera o último rascunho salvo.
+Para guardar vários percursos, exporte cada um em arquivo JSON.
+
+O formato versionado fica em `src/game/level.ts`. O terreno personalizado é
+finito e não gera novas ilhas durante o teste. As praias e os pontos abaixo
+da água ficam protegidos na edição; o terreno mantém uma altura por posição
+horizontal, compatível com a física existente.
+
+```bash
+node scripts/check-editor.mjs
+npm run build
+```
