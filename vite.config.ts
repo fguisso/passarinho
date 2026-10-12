@@ -5,6 +5,16 @@ export default defineConfig({
   base: process.env.GITHUB_ACTIONS ? '/passarinho/' : '/',
   build: { target: 'es2022' },
   plugins: [
+    {
+      name: 'admin-entry',
+      enforce: 'post',
+      generateBundle(_, bundle) {
+        const index = bundle['index.html']
+        if (index?.type === 'asset') {
+          this.emitFile({ type: 'asset', fileName: 'admin/index.html', source: index.source })
+        }
+      },
+    },
     VitePWA({
       registerType: 'autoUpdate',
       workbox: { globPatterns: ['**/*.{js,css,html,ico,png,svg,glb}'] },

@@ -116,7 +116,11 @@ Pastel. O Zé e o Zé Pastel continuam disponíveis sem essas alterações.
 
 ## Editor de percursos
 
-No menu principal, escolha **criar percurso**, ou abra `?editor`.
+Abra `/admin` e escolha **criar percurso**, ou acesse `/admin?editor`.
+O editor de música também fica nesse menu, pelo botão **música** ou por
+`/admin?music`. No GitHub Pages, use o prefixo do projeto: `/passarinho/admin/`.
+Os dois botões ficam ocultos no menu público. Essa área não tem autenticação:
+qualquer pessoa que conheça o endereço pode abri-la.
 A primeira versão parte de três ilhas do mundo gerado do dia e inclui:
 
 - Selecionar e arrastar topos e vales, ou inserir pontos com a ferramenta colina.

@@ -31,13 +31,14 @@ let state: AppState = 'title'
 let editor: LevelEditor | null = null
 let audioStarted = false
 let musicEditor: MusicEditor | null = null
+const isAdmin = () => location.pathname.replace(/\/$/, '') === `${import.meta.env.BASE_URL}admin`
 function openMusic(): void {
-  if (starting) return
+  if (starting || !isAdmin()) return
   state = 'music'
   tutorial.hide(); resetFlightInput(); sfx.setWind(0)
   music.setFever(false); music.setIsland(0)
   if (!musicEditor) musicEditor = new MusicEditor(music, () => {
-    history.pushState(null, '', '/'); goTitle()
+    goTitle()
   }, () => { unlockAudio(); audioStarted = true; applyAudioSettings() },
   () => save.muted || save.musicMuted, value => {
     save.musicMuted = value
@@ -47,8 +48,7 @@ function openMusic(): void {
   ui.show('music'); musicEditor.show()
 }
 window.addEventListener('popstate', () => {
-  if (location.pathname.replace(/\/$/, '') === '/music') openMusic()
-  else { if (state === 'music') musicEditor?.hide(); goTitle() }
+  goTitle()
 })
 const tutorial = new FlightTutorial(() => {
   save.tutorialSeen = true
@@ -79,6 +79,8 @@ function openTutorial(): void {
 }
 
 function goTitle(): void {
+  if (state === 'music') musicEditor?.hide()
+  for (const id of ['btn-music', 'btn-editor']) document.getElementById(id)!.hidden = !isAdmin()
   if (game.testLevel) game.loadLevel(null)
   document.getElementById('btn-return-editor')!.hidden = true
   document.getElementById('btn-pause-editor')!.hidden = true
@@ -138,7 +140,7 @@ async function startGame(skipTutorial = false): Promise<void> {
 }
 
 function openEditor(message = ''): void {
-  if (starting) return
+  if (starting || !isAdmin()) return
   state = 'editor'
   tutorial.hide()
   resetFlightInput()
@@ -267,7 +269,7 @@ const on = (id: string, fn: () => void) => {
 
 on('btn-play', startGame)
 on('btn-chars', openSelect)
-on('btn-music', () => { history.pushState(null, '', '/music'); openMusic() })
+on('btn-music', openMusic)
 on('btn-editor', () => openEditor())
 for (const id of ['btn-return-editor', 'btn-pause-editor']) {
   const button = document.getElementById(id)!
@@ -398,8 +400,8 @@ goTitle()
 // ganchos de teste: ?fly pula direto para o voo, ?select abre a seleção,
 // ?auto liga um piloto automático (segura na descida, solta na subida)
 const testParams = new URLSearchParams(location.search)
-if (location.pathname.replace(/\/$/, '') === '/music') openMusic()
-else if (testParams.has('editor')) openEditor()
+if (isAdmin() && testParams.has('music')) openMusic()
+else if (isAdmin() && testParams.has('editor')) openEditor()
 else if (testParams.has('tutorial')) openTutorial()
 else if (testParams.has('fly')) await startGame(true)
 else if (testParams.has('select')) openSelect()
