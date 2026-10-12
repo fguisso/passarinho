@@ -5,6 +5,9 @@ import { Game } from './game/game'
 import { UI } from './ui/screens'
 import { CharSelect } from './ui/charSelect'
 import { LevelEditor } from './ui/editor'
+import { FlightTutorial } from './ui/tutorial'
+import { requestGameFullscreen, exitGameFullscreen } from './ui/fullscreen'
+import { MusicEditor } from './ui/musicEditor'
 import { Music } from './audio/music'
 import { Sfx } from './audio/sfx'
 import { unlockAudio } from './audio/ctx'
@@ -13,7 +16,7 @@ import { save, persist } from './util/storage'
 
 registerSW({ immediate: true })
 
-type AppState = 'editor' | 'title' | 'select' | 'playing' | 'paused' | 'gameover'
+type AppState = 'music' | 'tutorial' | 'help' | 'editor' | 'title' | 'select' | 'playing' | 'paused' | 'gameover'
 
 const canvas = document.getElementById('game') as HTMLCanvasElement
 const sceneMgr = new SceneManager(canvas)
@@ -26,13 +29,63 @@ const charSelect = new CharSelect()
 
 let state: AppState = 'title'
 let editor: LevelEditor | null = null
+let audioStarted = false
+let musicEditor: MusicEditor | null = null
+function openMusic(): void {
+  if (starting) return
+  state = 'music'
+  tutorial.hide(); resetFlightInput(); sfx.setWind(0)
+  music.setFever(false); music.setIsland(0)
+  if (!musicEditor) musicEditor = new MusicEditor(music, () => {
+    history.pushState(null, '', '/'); goTitle()
+  }, () => { unlockAudio(); audioStarted = true; applyAudioSettings() },
+  () => save.muted || save.musicMuted, value => {
+    save.musicMuted = value
+    if (!value) save.muted = false
+    persist(); unlockAudio(); audioStarted = true; applyAudioSettings()
+  })
+  ui.show('music'); musicEditor.show()
+}
+window.addEventListener('popstate', () => {
+  if (location.pathname.replace(/\/$/, '') === '/music') openMusic()
+  else { if (state === 'music') musicEditor?.hide(); goTitle() }
+})
+const tutorial = new FlightTutorial(() => {
+  save.tutorialSeen = true
+  persist()
+  tutorial.hide()
+  void startGame(true)
+}, goTitle, () => {
+  tutorial.hide()
+  state = 'help'
+  ui.show('help')
+})
+
+document.getElementById('tutorial')!.addEventListener('pointerdown', () => {
+  unlockAudio()
+  audioStarted = true
+  applyAudioSettings()
+})
+
+function openTutorial(): void {
+  if (starting) return
+  void requestGameFullscreen()
+  resetFlightInput()
+  state = 'tutorial'
+  sfx.setWind(0)
+  ui.show('tutorial')
+  tutorial.show()
+  applyAudioSettings()
+}
 
 function goTitle(): void {
   if (game.testLevel) game.loadLevel(null)
   document.getElementById('btn-return-editor')!.hidden = true
   document.getElementById('btn-pause-editor')!.hidden = true
   state = 'title'
-  music.stop()
+  music.setFever(false)
+  tutorial.hide()
+  resetFlightInput()
   sfx.setWind(0)
   game.setHolding(false)
   setPauseUI(false)
@@ -43,12 +96,17 @@ function goTitle(): void {
 }
 
 let starting = false
-async function startGame(): Promise<void> {
+async function startGame(skipTutorial = false): Promise<void> {
   if (starting) return
+  void requestGameFullscreen()
+  if (!skipTutorial && !save.tutorialSeen && !game.testLevel) { openTutorial(); return }
   starting = true
   setPauseBusy(true)
   document.getElementById('pause-error')!.hidden = true
   unlockAudio()
+  audioStarted = true
+  tutorial.hide()
+  resetFlightInput()
   const play = document.getElementById('btn-play') as HTMLButtonElement
   play.disabled = true
   play.textContent = 'preparando voo...'
@@ -71,6 +129,7 @@ async function startGame(): Promise<void> {
   starting = false
   setPauseBusy(false)
   game.resetRun()
+  music.setFever(false)
   game.startRun()
   state = 'playing'
   applyAudioSettings()
@@ -81,7 +140,8 @@ async function startGame(): Promise<void> {
 function openEditor(message = ''): void {
   if (starting) return
   state = 'editor'
-  game.setHolding(false)
+  tutorial.hide()
+  resetFlightInput()
   music.stop()
   sfx.setWind(0)
   setPauseUI(false)
@@ -113,12 +173,12 @@ function setPauseUI(paused: boolean): void {
   if (paused) {
     syncAudioSettings()
     document.getElementById('btn-resume')!.focus()
-  } else if (state === 'playing') pauseButton.focus()
+  } else if (state === 'playing') canvas.focus({ preventScroll: true })
 }
 function togglePause(): void {
   if (starting || (state !== 'playing' && state !== 'paused')) return
   const paused = state === 'playing'
-  game.setHolding(false)
+  resetFlightInput()
   state = paused ? 'paused' : 'playing'
   setPauseUI(paused)
   if (paused) {
@@ -149,7 +209,7 @@ function syncAudioSettings(): void {
 }
 function applyAudioSettings(): void {
   sfx.enabled = !save.muted && !save.effectsMuted
-  if (state === 'playing' && !save.muted && !save.musicMuted) music.start()
+  if (audioStarted && !document.hidden && state !== 'paused' && state !== 'editor' && (state !== 'music' || musicEditor?.isPreviewing) && !save.muted && !save.musicMuted) music.start()
   else music.stop()
   if (state === 'playing' && sfx.enabled) sfx.startWind()
   else sfx.setWind(0)
@@ -162,6 +222,20 @@ for (const setting of [musicSetting, effectsSetting]) setting.addEventListener('
   persist()
   applyAudioSettings()
 })
+const fullscreenExit = document.getElementById('btn-exit-fullscreen') as HTMLButtonElement
+fullscreenExit.addEventListener('click', () => { void exitGameFullscreen() })
+function syncFullscreen(): void {
+  const wasExitFocused = document.activeElement === fullscreenExit
+  fullscreenExit.hidden = !document.fullscreenElement
+  if (wasExitFocused && fullscreenExit.hidden && state === 'paused') document.getElementById('btn-resume')!.focus()
+  resetFlightInput()
+  sceneMgr.resize()
+  // Chrome may finish updating its viewport after fullscreenchange fires.
+  requestAnimationFrame(() => sceneMgr.resize())
+}
+document.addEventListener('fullscreenchange', syncFullscreen)
+fullscreenExit.hidden = !document.fullscreenElement
+
 pauseNotice.addEventListener('pointerdown', e => e.stopPropagation())
 pauseNotice.addEventListener('click', e => e.stopPropagation())
 for (const [id, action] of [
@@ -179,32 +253,29 @@ pauseNotice.addEventListener('keydown', e => {
 // ---------- botões ----------
 const on = (id: string, fn: () => void) => {
   const e = document.getElementById(id)!
-  e.addEventListener('pointerup', (ev) => {
+  e.addEventListener('click', (ev) => {
     ev.stopPropagation()
+    unlockAudio()
+    audioStarted = true
     sfx.uiTap()
     fn()
+    applyAudioSettings()
   })
   // o pointerdown não pode virar "segurar para mergulhar"
   e.addEventListener('pointerdown', (ev) => ev.stopPropagation())
 }
 
-let helpOpen = false
 on('btn-play', startGame)
 on('btn-chars', openSelect)
+on('btn-music', () => { history.pushState(null, '', '/music'); openMusic() })
 on('btn-editor', () => openEditor())
 for (const id of ['btn-return-editor', 'btn-pause-editor']) {
   const button = document.getElementById(id)!
   button.addEventListener('pointerdown', e => e.stopPropagation())
   button.addEventListener('click', e => { e.stopPropagation(); openEditor('Teste encerrado. Suas alterações estão preservadas.') })
 }
-on('btn-help', () => {
-  helpOpen = true
-  ui.show('help')
-})
-on('btn-help-back', () => {
-  helpOpen = false
-  goTitle()
-})
+on('btn-help', openTutorial)
+on('btn-help-back', openTutorial)
 on('btn-sound', () => {
   const anySound = !save.muted && (!save.musicMuted || !save.effectsMuted)
   save.muted = anySound
@@ -227,15 +298,31 @@ on('btn-menu', goTitle)
 function press(down: boolean): void {
   if (state === 'playing') game.setHolding(down)
 }
-window.addEventListener('pointerdown', () => {
+let flightPointer: number | null = null
+let flightKeyboard = false
+function resetFlightInput(): void {
+  flightPointer = null
+  flightKeyboard = false
+  game.setHolding(false)
+  tutorial.cancelInput()
+}
+window.addEventListener('pointerdown', e => {
+  if (state !== 'playing' || e.button !== 0 || flightPointer !== null) return
   unlockAudio()
+  flightPointer = e.pointerId
+  canvas.setPointerCapture(e.pointerId)
   press(true)
 })
-window.addEventListener('pointerup', () => press(false))
-window.addEventListener('pointercancel', () => press(false))
-window.addEventListener('blur', () => press(false))
+window.addEventListener('pointerup', e => {
+  if (flightPointer !== e.pointerId) return
+  flightPointer = null
+  press(flightKeyboard)
+})
+window.addEventListener('pointercancel', resetFlightInput)
+canvas.addEventListener('lostpointercapture', () => { if (flightPointer !== null) resetFlightInput() })
+window.addEventListener('blur', resetFlightInput)
 window.addEventListener('keydown', (e) => {
-  if (state === 'editor') return
+  if (state === 'music' || state === 'editor' || state === 'tutorial') return
   if (e.code === 'Escape') {
     if (!e.repeat) togglePause()
     return
@@ -244,12 +331,13 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyB') game.toggleBuild() // modo construtor
   if (e.code === 'KeyP') game.toggleBuildPause() // pause de dev (só no construtor)
   if (e.code === 'Space' || e.code === 'ArrowDown') {
-    if (state === 'title' && !helpOpen) startGame()
-    else if (state === 'playing') press(true)
+    e.preventDefault()
+    if (state === 'title') { audioStarted = true; unlockAudio(); void startGame() }
+    else if (state === 'playing') { flightKeyboard = true; press(true) }
   }
 })
 window.addEventListener('keyup', (e) => {
-  if (e.code === 'Space' || e.code === 'ArrowDown') press(false)
+  if (e.code === 'Space' || e.code === 'ArrowDown') { flightKeyboard = false; press(flightPointer !== null) }
 })
 
 // evita gestos de zoom/scroll do navegador durante o jogo
@@ -257,7 +345,7 @@ window.addEventListener('keyup', (e) => {
 document.addEventListener(
   'touchmove',
   (e) => {
-    if (!(e.target as HTMLElement).closest('.help-card, #pause-notice, .editor-inspector')) e.preventDefault()
+    if (!(e.target as HTMLElement).closest('.title-card, #pause-notice, .editor-inspector, .editor-tools, #music')) e.preventDefault()
   },
   { passive: false }
 )
@@ -265,21 +353,21 @@ document.addEventListener('gesturestart', (e) => e.preventDefault())
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    press(false)
+    resetFlightInput()
     music.stop()
-  } else if (state === 'playing' && !save.muted && !save.musicMuted) {
-    music.start()
-  }
+  } else applyAudioSettings()
 })
 
 // ---------- loop principal ----------
 let last = performance.now()
 function loop(now: number): void {
   requestAnimationFrame(loop)
-  const dt = Math.min(1 / 30, (now - last) / 1000)
+  const dt = Math.min(0.1, (now - last) / 1000)
   last = now
 
-  if (state === 'editor') return
+  if (document.hidden || state === 'editor') return
+  if (state === 'music') { musicEditor?.update(); return }
+  if (state === 'tutorial') { tutorial.update(dt); return }
   game.setAspect(sceneMgr.aspect)
   if (autopilot && state === 'playing') {
     game.setHolding(game.terrain.slopeAt(game.bird.x) < -0.05)
@@ -310,8 +398,10 @@ goTitle()
 // ganchos de teste: ?fly pula direto para o voo, ?select abre a seleção,
 // ?auto liga um piloto automático (segura na descida, solta na subida)
 const testParams = new URLSearchParams(location.search)
-if (testParams.has('editor')) openEditor()
-else if (testParams.has('fly')) await startGame()
+if (location.pathname.replace(/\/$/, '') === '/music') openMusic()
+else if (testParams.has('editor')) openEditor()
+else if (testParams.has('tutorial')) openTutorial()
+else if (testParams.has('fly')) await startGame(true)
 else if (testParams.has('select')) openSelect()
 const autopilot = testParams.has('auto')
 if (testParams.has('build')) game.toggleBuild()
@@ -319,7 +409,7 @@ if (testParams.has('build')) game.toggleBuild()
 // logando o estado - verificação determinística para testes headless
 const simSecs = Number(testParams.get('sim') ?? 0)
 if (simSecs > 0) {
-  await startGame()
+  await startGame(true)
   let maxAir = 0
   let flights = 0
   let wasAir = false

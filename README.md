@@ -6,8 +6,15 @@ longe que conseguir antes do pôr do sol.
 
 ## Como funciona
 
-- **Um toque:** segurar fecha as asas (acelera nas descidas); soltar plana.
-  Case o mergulho com a descida da colina para ser lançado do topo seguinte.
+- **Um toque:** um toque curto mergulha de leve; segurar aumenta a força durante
+  0,65 segundo, até o limite. Soltar conserva o embalo. Pausa e cancelamento do
+  toque zeram a pressão. A física usa passos de 1/120 segundo.
+- **Aprenda a voar:** o primeiro voo oferece um vale animado e uma tentativa
+  guiada, sem gastar tempo ou alterar missões. É possível pular ou rever pelo
+  botão "como jogar". Verde indica segurar; laranja indica soltar.
+- **Trilha contínua:** flauta sintetizada com tema, respostas e pequeno solo,
+  acompanhada por pads e plucks. A sequência continua entre os voos; pausa e
+  mute silenciam a música sem reiniciar a composição.
 - **Deslizada perfeita:** pousar suave numa descida. Três seguidas = **fever**
   (pontos em dobro).
 - **Corrida contra o sol:** a noite encerra o jogo; alcançar uma ilha nova
@@ -30,7 +37,7 @@ Para testar no celular na mesma rede: `npm run dev -- --host` e abra o IP
 indicado. Instale como PWA pelo menu do navegador (funciona offline).
 
 Atalhos de teste: `?fly` inicia o voo direto, `?select` abre a seleção de
-personagem, `?auto` liga um piloto automático (segura na descida, solta na
+personagem, `?tutorial` abre a demonstração, `?auto` liga um piloto automático (segura na descida, solta na
 subida) e `?sim=45` simula 45s de jogo de uma vez, logando o estado no console.
 
 **Modo construtor:** tecla `B` (ou `?build`) liga um overlay que numera ilhas
@@ -132,4 +139,12 @@ horizontal, compatível com a física existente.
 ```bash
 node scripts/check-editor.mjs
 npm run build
+```
+
+Verificação de pressão, tentativa guiada e sequência musical:
+
+```bash
+node scripts/check-flight.mjs
+node scripts/check-music.mjs
+node scripts/check-viewport.mjs
 ```

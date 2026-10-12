@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as THREE from 'three'
-import { roundRooster } from '../src/render/rooster.ts'
+import { roundRooster, animateRoosterWings } from '../src/render/rooster.ts'
 import { softenRoosterHead } from '../src/render/roosterSoft.ts'
 
 // Node 22.18+ supports the TypeScript import without a separate test dependency.
@@ -62,6 +62,49 @@ for (let i=0;i<op.count;i++) {
 const size = torso.getSize(new THREE.Vector3())
 assert.ok(Math.max(size.x,size.y,size.z)/Math.min(size.x,size.y,size.z)<1.5, `Round torso: ${size.toArray()}`)
 console.log(`Zé OK: original face/feather UVs preserved; legs removed; ${model.index.count/3} triangles; normalized rig weights; torso ${size.toArray().map(v=>v.toFixed(2)).join(' x ')}`)
+
+// Verify the rendered skin, not just a changing bone angle. Body and feather
+// topology stay intact while both tips traverse a visible vertical stroke.
+const rigRoot = new THREE.Bone(), wingLeft = new THREE.Bone(), wingRight = new THREE.Bone(), rigTail = new THREE.Bone()
+rigRoot.add(wingLeft, wingRight, rigTail)
+wingLeft.position.set(0, .225, .495)
+wingRight.position.set(0, .225, -.495)
+rigTail.position.set(-.33, .24, 0)
+const rigMesh = new THREE.SkinnedMesh(model, new THREE.MeshBasicMaterial())
+rigMesh.add(rigRoot)
+rigMesh.bind(new THREE.Skeleton([rigRoot, wingLeft, wingRight, rigTail]))
+const tips = [1, 2].map(part => {
+  let tip = -1
+  for (let i = 0; i < p.count; i++) {
+    if (original.attributes._part.getX(i) === part && (tip < 0 || Math.abs(p.getZ(i)) > Math.abs(p.getZ(tip)))) tip = i
+  }
+  return tip
+})
+const tipRanges = tips.map(() => [Infinity, -Infinity])
+for (let frame = 0; frame < 180; frame++) {
+  animateRoosterWings(wingLeft, wingRight, 'fly', frame / 60, 1 / 60)
+  rigMesh.updateMatrixWorld(true)
+  tips.forEach((tip, side) => {
+    const v = rigMesh.applyBoneTransform(tip, new THREE.Vector3().fromBufferAttribute(p, tip))
+    tipRanges[side][0] = Math.min(tipRanges[side][0], v.y)
+    tipRanges[side][1] = Math.max(tipRanges[side][1], v.y)
+  })
+}
+for (const [low, high] of tipRanges) assert.ok(high - low > 1.1, `Visible wing stroke: ${high - low}`)
+for (let i = 0; i < p.count; i++) {
+  if (model.attributes.skinWeight.getX(i) !== 1) continue
+  const rest = new THREE.Vector3().fromBufferAttribute(p, i)
+  assert.ok(rigMesh.applyBoneTransform(i, rest.clone()).distanceTo(rest) < 1e-6, 'Flight keeps the torso stable')
+}
+const pausedPose = wingLeft.rotation.clone()
+animateRoosterWings(wingLeft, wingRight, 'fly', 3, 0)
+assert.deepEqual(wingLeft.rotation.toArray(), pausedPose.toArray(), 'Pause freezes wing motion')
+for (let frame = 0; frame < 60; frame++) animateRoosterWings(wingLeft, wingRight, 'dive', 3 + frame / 60, 1 / 60)
+assert.ok(Math.abs(wingLeft.rotation.x - 1.38) < 1e-6, 'Diving folds the wings')
+assert.ok(Math.abs(wingLeft.rotation.y) < 1e-6)
+rigMesh.material.dispose()
+rigMesh.skeleton.dispose()
+console.log('Zé flight OK: both feather tips move over 1.1 units; torso stable; pause freezes; dive folds.')
 
 // The soft copy may change the head, but must leave every feather untouched.
 const softGeometry = model.clone()

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Terrain } from './terrain'
 import { generatedLevel, validateLevel, type LevelDocument } from './level'
-import { Bird, makeBird, stepBird, birdSpeed, MAX_SPEED } from './physics'
+import { Bird, makeBird, stepBird, birdSpeed, MAX_SPEED, releaseDive } from './physics'
 import { Sun } from './sun'
 import { Scoring } from './scoring'
 import { nestLevel, evaluateRun, RunEvaluation } from './missions'
@@ -116,6 +116,7 @@ export class Game {
       this.sfx.dive()
     }
     this.holding = h
+    if (!h) releaseDive(this.bird)
   }
 
   resetRun(): void {
@@ -238,7 +239,7 @@ export class Game {
         this.scoring.tick(scaled)
         if (this.sun.night) {
           this.state = 'ending'
-          this.holding = false
+          this.setHolding(false)
           this.sfx.night()
           this.ui.toast('a noite chegou…', 'toast-island')
         }

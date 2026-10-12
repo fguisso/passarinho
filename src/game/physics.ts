@@ -1,7 +1,9 @@
 import { Terrain, WATER_Y } from './terrain'
 
 export const G = 30
-const DIVE_G = 70 // gravidade extra com o dedo na tela (asas fechadas)
+const DIVE_G = 70 // aceleração extra máxima com as asas fechadas
+export const PRESSURE_RAMP_SECONDS = 0.65
+export const MAX_FALL_SPEED = 85
 const SLIDE_PUSH = 35 // empurrão extra ao mergulhar numa descida
 export const MAX_SPEED = 62
 const MIN_RUN = 10.5 // perninhas: o pássaro nunca para de correr
@@ -19,6 +21,7 @@ export interface Bird {
   grounded: boolean
   inWater: boolean
   airTime: number
+  divePressure: number
 }
 
 export interface StepEvents {
@@ -33,12 +36,15 @@ export interface StepEvents {
 }
 
 export function makeBird(x: number, terrain: Terrain): Bird {
-  return { x, y: terrain.heightAt(x), vx: MIN_RUN, vy: 0, grounded: true, inWater: false, airTime: 0 }
+  return { x, y: terrain.heightAt(x), vx: MIN_RUN, vy: 0, grounded: true, inWater: false, airTime: 0, divePressure: 0 }
 }
 
 export function birdSpeed(b: Bird): number {
   return Math.hypot(b.vx, b.vy)
 }
+
+/** Releasing changes acceleration, never velocity. Also used on input cancellation. */
+export function releaseDive(b: Bird): void { b.divePressure = 0 }
 
 export function stepBird(b: Bird, t: Terrain, holding: boolean, dt: number): StepEvents {
   const ev: StepEvents = {
@@ -49,6 +55,11 @@ export function stepBird(b: Bird, t: Terrain, holding: boolean, dt: number): Ste
     splash: false,
     leftWater: false,
   }
+  if (!holding || b.inWater) releaseDive(b)
+  const previousPressure = b.divePressure
+  if (holding && !b.inWater) b.divePressure = Math.min(1, b.divePressure + dt / PRESSURE_RAMP_SECONDS)
+  const pressure = (previousPressure + b.divePressure) * 0.5
+  const strength = holding ? 0.18 + 0.82 * pressure * pressure * (3 - 2 * pressure) : 0
   t.ensure(b.x + 300)
 
   if (b.inWater) {
@@ -76,7 +87,7 @@ export function stepBird(b: Bird, t: Terrain, holding: boolean, dt: number): Ste
     const ty = s / il
     let spd = birdSpeed(b)
     let a = -G * ty
-    if (ty < 0) a += SLIDE_PUSH * -ty
+    if (ty < 0) a += SLIDE_PUSH * strength * -ty
     a -= SLIDE_FRICTION * spd
     spd = Math.min(MAX_SPEED, Math.max(MIN_RUN, spd + a * dt))
 
@@ -98,9 +109,9 @@ export function stepBird(b: Bird, t: Terrain, holding: boolean, dt: number): Ste
   // sem segurar (ou já no ar): o pássaro é um projétil; se a trajetória
   // termina abaixo do terreno, ele gruda — o vôo no topo da colina emerge daqui
   const wasGrounded = b.grounded
-  const g = G + (holding ? DIVE_G : 0)
-  b.vy -= g * dt
-  b.vx *= 1 - AIR_DRAG * dt
+  const g = G + DIVE_G * strength
+  b.vy = Math.max(-MAX_FALL_SPEED, b.vy - g * dt)
+  b.vx *= Math.exp(-AIR_DRAG * dt)
   b.x += b.vx * dt
   b.y += b.vy * dt
 

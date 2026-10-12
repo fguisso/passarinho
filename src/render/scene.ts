@@ -12,12 +12,26 @@ export class SceneManager {
     this.resize()
     window.addEventListener('resize', () => this.resize())
     window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 250))
+    window.visualViewport?.addEventListener('resize', () => this.resize())
+    window.visualViewport?.addEventListener('scroll', () => this.resize())
   }
 
   resize(): void {
-    this.width = window.innerWidth
-    this.height = window.innerHeight
-    this.renderer.setSize(this.width, this.height, false)
+    const viewport = window.visualViewport
+    const width = Math.max(1, Math.round(viewport?.width ?? window.innerWidth))
+    const height = Math.max(1, Math.round(viewport?.height ?? window.innerHeight))
+    const root = document.documentElement
+    root.style.setProperty('--app-width', `${width}px`)
+    root.style.setProperty('--app-height', `${height}px`)
+    root.style.setProperty('--app-left', `${viewport?.offsetLeft ?? 0}px`)
+    root.style.setProperty('--app-top', `${viewport?.offsetTop ?? 0}px`)
+    root.toggleAttribute('data-selection-landscape', width > height && height <= 600)
+    root.toggleAttribute('data-compact-landscape', width > height && height <= 300)
+    if (width !== this.width || height !== this.height) {
+      this.width = width
+      this.height = height
+      this.renderer.setSize(width, height, false)
+    }
   }
 
   get aspect(): number {

@@ -1,192 +1,135 @@
 import { getCtx, midiToFreq } from './ctx'
-import { mulberry32, dailySeed } from '../util/rng'
+import { arrangeStep, chordForBar, eighthSeconds, stepsPerBar, type MusicNote } from './melody'
+import { loadMusicConfig, validateMusicConfig, INSTRUMENTS, type Instrument, type MusicConfig } from './musicConfig'
+import { mulberry32 } from '../util/rng'
 
-const BPM = 72
-const EIGHTH = 60 / BPM / 2
-
-// progressão calma; a melodia passeia pela pentatônica maior de dó
-const CHORDS: number[][] = [
-  [48, 60, 64, 67, 74], // C add9
-  [45, 57, 60, 64, 67], // Am7
-  [41, 53, 57, 60, 65], // Fmaj
-  [43, 55, 60, 62, 67], // Gsus4
-]
-const PENTA = [60, 62, 64, 67, 69, 72, 74, 76, 79, 81]
-
-/**
- * Música ambiente gerada em tempo real: pads suaves + melodia pentatônica
- * esparsa, com seed do dia (a trilha de hoje é só de hoje). Sem nenhum
- * arquivo de áudio — tudo Web Audio.
- */
+/** One clock, one harmony and one audio graph for the game and its music editor. */
 export class Music {
   private playing = false
-  private rng = mulberry32(dailySeed() ^ 0x517cc1)
   private timer: number | null = null
   private nextTime = 0
   private eighth = 0
-  private melodyIdx = 4
+  private energy = 0
   private fever = false
-  // cada ilha tem seu "clima": transposição e densidade da melodia mudam
-  private transpose = 0
-  private density = 0.16
+  private config: MusicConfig
+  private master: GainNode | null = null
+  private buses = {} as Record<Instrument, GainNode>
+  private graph: AudioNode[] = []
+  private voices = new Set<AudioScheduledSourceNode>()
 
-  private master!: GainNode
-  private padFilter!: BiquadFilterNode
-  private padBus!: GainNode
-  private pluckBus!: GainNode
-  private wet!: GainNode
+  constructor(private context: () => BaseAudioContext = getCtx, config = loadMusicConfig()) { this.config = validateMusicConfig(config) }
+  get isPlaying(): boolean { return this.playing }
+  get settings(): MusicConfig { return structuredClone(this.config) }
+  get transport(): { bar: number; beat: number; chord: number[] } {
+    const count = stepsPerBar(this.config)
+    const e = Math.max(0, this.eighth - 1)
+    const bar = Math.floor(e / count) % this.config.bars
+    return { bar, beat: Math.floor((e % count) / 2), chord: chordForBar(this.config, bar) }
+  }
 
-  get isPlaying(): boolean {
-    return this.playing
+  configure(input: MusicConfig): void {
+    const next = validateMusicConfig(input)
+    if (JSON.stringify(next) === JSON.stringify(this.config)) return
+    const resume = this.playing
+    this.stop()
+    const retired = this.graph
+    // Retire effects as well as voices, so old tempo/key tails cannot bleed in.
+    if (retired.length) setTimeout(() => retired.forEach(node => node.disconnect()), 70)
+    this.graph = []; this.master = null
+    this.config = next; this.eighth = 0
+    if (resume) this.start()
   }
 
   start(): void {
     if (this.playing) return
-    const ctx = getCtx()
+    const ctx = this.context()
+    if (!this.master) this.createGraph(ctx)
     this.playing = true
-
-    this.master = ctx.createGain()
-    this.master.gain.value = 0
-    this.master.connect(ctx.destination)
-    this.master.gain.linearRampToValueAtTime(0.55, ctx.currentTime + 2)
-
-    // reverb com impulso gerado (sem assets)
-    const convolver = ctx.createConvolver()
-    convolver.buffer = this.makeImpulse(ctx)
-    this.wet = ctx.createGain()
-    this.wet.gain.value = 0.4
-    convolver.connect(this.wet)
-    this.wet.connect(this.master)
-
-    this.padFilter = ctx.createBiquadFilter()
-    this.padFilter.type = 'lowpass'
-    this.padFilter.frequency.value = 900
-    this.padBus = ctx.createGain()
-    this.padBus.gain.value = 0.5
-    this.padBus.connect(this.padFilter)
-    this.padFilter.connect(this.master)
-    this.padFilter.connect(convolver)
-
-    this.pluckBus = ctx.createGain()
-    this.pluckBus.gain.value = 0.55
-    const delay = ctx.createDelay(1)
-    delay.delayTime.value = EIGHTH * 3
-    const fb = ctx.createGain()
-    fb.gain.value = 0.28
-    this.pluckBus.connect(this.master)
-    this.pluckBus.connect(convolver)
-    this.pluckBus.connect(delay)
-    delay.connect(fb)
-    fb.connect(delay)
-    delay.connect(this.wet)
-
-    this.nextTime = ctx.currentTime + 0.15
-    this.eighth = 0
-    this.timer = window.setInterval(() => this.tick(), 90)
+    this.master!.gain.cancelScheduledValues(ctx.currentTime)
+    this.master!.gain.setTargetAtTime(this.config.volume, ctx.currentTime, 0.08)
+    this.nextTime = ctx.currentTime + 0.09
+    // Resume the same phrase; sustain only the remaining portion of its chord.
+    const count = stepsPerBar(this.config), remaining = count - this.eighth % count
+    if (remaining < count && this.config.instruments.pad.enabled) {
+      for (const midi of chordForBar(this.config, Math.floor(this.eighth / count) % this.config.bars)) this.scheduleNote(this.nextTime, { instrument: 'pad', midi, steps: remaining, gain: 0.032 })
+    }
+    this.tick()
+    this.timer = window.setInterval(() => this.tick(), 60)
   }
-
   stop(): void {
     if (!this.playing) return
     this.playing = false
     if (this.timer !== null) clearInterval(this.timer)
     this.timer = null
-    const ctx = getCtx()
-    this.master.gain.cancelScheduledValues(ctx.currentTime)
-    this.master.gain.setValueAtTime(this.master.gain.value, ctx.currentTime)
-    this.master.gain.linearRampToValueAtTime(0, ctx.currentTime + 1.2)
-    const m = this.master
-    setTimeout(() => m.disconnect(), 1500)
+    const ctx = this.context()
+    this.master!.gain.cancelScheduledValues(ctx.currentTime)
+    this.master!.gain.setTargetAtTime(0, ctx.currentTime, 0.01)
+    for (const voice of this.voices) voice.stop(ctx.currentTime + 0.04)
+    this.voices.clear()
   }
+  setIsland(index: number): void { this.energy = Math.min(1, Math.max(0, index) * 0.08) }
+  setFever(on: boolean): void { this.fever = on }
 
-  /** muda o clima da trilha ao chegar numa ilha nova (sem quebrar a calma) */
-  setIsland(i: number): void {
-    const steps = [0, 2, -3, 4, -1, 5, 7]
-    this.transpose = steps[i % steps.length]
-    this.density = 0.13 + (i % 3) * 0.04
+  private createGraph(ctx: BaseAudioContext): void {
+    this.master = ctx.createGain(); this.master.gain.value = 0; this.master.connect(ctx.destination)
+    const reverb = ctx.createConvolver(), wet = ctx.createGain()
+    reverb.buffer = this.impulse(ctx)
+    wet.gain.value = this.config.ambience * 0.28
+    reverb.connect(wet); wet.connect(this.master)
+    this.graph = [this.master, reverb, wet]
+    for (const id of INSTRUMENTS) {
+      const bus = ctx.createGain(); bus.gain.value = this.config.instruments[id].volume
+      bus.connect(this.master)
+      if (id === 'lead' || id === 'pluck' || id === 'pad') bus.connect(reverb)
+      this.buses[id] = bus; this.graph.push(bus)
+    }
   }
-
-  setFever(on: boolean): void {
-    if (this.fever === on || !this.playing) return
-    this.fever = on
-    const ctx = getCtx()
-    this.padFilter.frequency.cancelScheduledValues(ctx.currentTime)
-    this.padFilter.frequency.setTargetAtTime(on ? 2400 : 900, ctx.currentTime, 0.6)
-  }
-
-  private makeImpulse(ctx: AudioContext): AudioBuffer {
-    const len = Math.floor(ctx.sampleRate * 2.2)
-    const buf = ctx.createBuffer(2, len, ctx.sampleRate)
-    const r = mulberry32(99)
+  private impulse(ctx: BaseAudioContext): AudioBuffer {
+    const length = Math.ceil(ctx.sampleRate * 0.65), buffer = ctx.createBuffer(2, length, ctx.sampleRate), rng = mulberry32(99)
     for (let ch = 0; ch < 2; ch++) {
-      const d = buf.getChannelData(ch)
-      for (let i = 0; i < len; i++) {
-        d[i] = (r() * 2 - 1) * Math.pow(1 - i / len, 2.6)
-      }
+      const data = buffer.getChannelData(ch)
+      for (let i = 0; i < length; i++) data[i] = (rng() * 2 - 1) * (1 - i / length) ** 3
     }
-    return buf
+    return buffer
   }
-
   private tick(): void {
-    const ctx = getCtx()
-    while (this.nextTime < ctx.currentTime + 0.5) {
-      this.schedule(this.nextTime, this.eighth)
-      this.eighth++
-      this.nextTime += EIGHTH
+    const ctx = this.context(), step = eighthSeconds(this.config)
+    if (this.nextTime < ctx.currentTime - step) this.nextTime = ctx.currentTime + 0.05
+    while (this.nextTime < ctx.currentTime + 0.15) {
+      this.schedule(this.nextTime, this.eighth++)
+      this.nextTime += step
     }
   }
-
-  private schedule(t: number, e: number): void {
-    if (e % 16 === 0) {
-      const chord = CHORDS[(e / 16) % CHORDS.length]
-      for (const note of chord) this.pad(t, midiToFreq(note + this.transpose))
-    }
-    const density = this.fever ? this.density + 0.18 : this.density
-    if (this.rng() < density) {
-      // passeio aleatório pela escala — melodia sempre nova, sempre mansa
-      this.melodyIdx += Math.round((this.rng() - 0.5) * 3.2)
-      this.melodyIdx = Math.max(0, Math.min(PENTA.length - 1, this.melodyIdx))
-      this.pluck(t, midiToFreq(PENTA[this.melodyIdx] + this.transpose), 0.16 + this.rng() * 0.1)
-    }
-    if (this.fever && e % 4 === 2) {
-      this.pluck(t, midiToFreq(PENTA[5 + ((e / 4) % 4)] + this.transpose), 0.07)
-    }
+  private schedule(time: number, step: number): void {
+    for (const note of arrangeStep(this.config, step, this.fever ? 1 : this.energy)) this.scheduleNote(time, note)
   }
-
-  private pad(t: number, freq: number): void {
-    const ctx = getCtx()
-    const dur = EIGHTH * 16
-    for (const [type, detune, vol] of [
-      ['sine', -4, 0.05],
-      ['triangle', 4, 0.03],
-    ] as const) {
-      const osc = ctx.createOscillator()
-      osc.type = type
-      osc.frequency.value = freq
-      osc.detune.value = detune
-      const g = ctx.createGain()
-      g.gain.setValueAtTime(0.0001, t)
-      g.gain.linearRampToValueAtTime(vol, t + 2)
-      g.gain.setValueAtTime(vol, t + dur - 2.5)
-      g.gain.linearRampToValueAtTime(0.0001, t + dur)
-      osc.connect(g)
-      g.connect(this.padBus)
-      osc.start(t)
-      osc.stop(t + dur + 0.1)
-    }
+  private track(source: AudioScheduledSourceNode, cleanup: () => void): void {
+    this.voices.add(source)
+    source.onended = () => { this.voices.delete(source); source.disconnect(); cleanup() }
   }
-
-  private pluck(t: number, freq: number, vol: number): void {
-    const ctx = getCtx()
-    const osc = ctx.createOscillator()
-    osc.type = 'triangle'
-    osc.frequency.value = freq
-    const g = ctx.createGain()
-    g.gain.setValueAtTime(0.0001, t)
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.012)
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2)
-    osc.connect(g)
-    g.connect(this.pluckBus)
-    osc.start(t)
-    osc.stop(t + 1.3)
+  private scheduleNote(time: number, note: MusicNote): void {
+    const ctx = this.context(), duration = note.steps * eighthSeconds(this.config)
+    const osc = ctx.createOscillator(), envelope = ctx.createGain()
+    const freq = midiToFreq(note.midi)
+    osc.frequency.setValueAtTime(freq, time)
+    osc.type = note.instrument === 'lead' || note.instrument === 'pluck' ? 'triangle' : 'sine'
+    const attack = note.instrument === 'pad' ? Math.min(0.25, duration * 0.2) : note.instrument === 'lead' ? 0.025 : 0.008
+    const release = Math.min(0.1, duration * 0.2)
+    envelope.gain.setValueAtTime(0.0001, time)
+    envelope.gain.exponentialRampToValueAtTime(note.gain, time + attack)
+    envelope.gain.setValueAtTime(note.gain * (note.instrument === 'pad' ? 1 : 0.65), time + Math.max(attack, duration - release))
+    envelope.gain.exponentialRampToValueAtTime(0.0001, time + duration)
+    if (note.instrument === 'percussion') {
+      osc.type = 'sine'
+      osc.frequency.exponentialRampToValueAtTime(note.midi === 36 ? 36 : 180, time + duration)
+    }
+    osc.connect(envelope); envelope.connect(this.buses[note.instrument])
+    if (note.instrument === 'lead') {
+      const vibrato = ctx.createOscillator(), depth = ctx.createGain()
+      vibrato.frequency.value = 5.2; depth.gain.setValueAtTime(0, time); depth.gain.linearRampToValueAtTime(6, time + Math.min(0.16, duration * 0.5))
+      vibrato.connect(depth); depth.connect(osc.detune)
+      this.track(vibrato, () => depth.disconnect()); vibrato.start(time); vibrato.stop(time + duration)
+    }
+    this.track(osc, () => envelope.disconnect()); osc.start(time); osc.stop(time + duration + 0.015)
   }
 }

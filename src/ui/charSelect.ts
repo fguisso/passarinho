@@ -124,8 +124,31 @@ export class CharSelect {
   }
 
   render(renderer: THREE.WebGLRenderer, aspect: number): void {
-    this.camera.aspect = aspect
-    this.camera.updateProjectionMatrix()
-    renderer.render(this.scene, this.camera)
+    const compact = document.documentElement.hasAttribute('data-selection-landscape')
+    if (compact) {
+      // Render in the left column using its actual visible dimensions.
+      const canvas = renderer.domElement.getBoundingClientRect()
+      const zone = document.getElementById('drag-zone')!.getBoundingClientRect()
+      const width = Math.max(1, zone.width), height = Math.max(1, zone.height)
+      const x = zone.left - canvas.left, y = canvas.bottom - zone.bottom
+      renderer.setClearColor(this.scene.background as THREE.Color)
+      renderer.clear()
+      renderer.setViewport(x, y, width, height)
+      renderer.setScissor(x, y, width, height)
+      renderer.setScissorTest(true)
+      this.camera.aspect = width / height
+      this.camera.position.set(0, 0.65, 4.9)
+      this.camera.lookAt(0, 0.1, 0)
+      this.camera.updateProjectionMatrix()
+      renderer.render(this.scene, this.camera)
+      renderer.setScissorTest(false)
+      renderer.setViewport(0, 0, canvas.width, canvas.height)
+    } else {
+      this.camera.aspect = aspect
+      this.camera.position.set(0, 0.8, 6.8)
+      this.camera.lookAt(0, 0.1, 0)
+      this.camera.updateProjectionMatrix()
+      renderer.render(this.scene, this.camera)
+    }
   }
 }

@@ -7,9 +7,10 @@ export interface SaveData {
   muted: boolean
   musicMuted: boolean
   effectsMuted: boolean
+  tutorialSeen: boolean
 }
 
-const defaults: SaveData = { bestScore: 0, character: 0, missionsDone: [], muted: false, musicMuted: false, effectsMuted: false }
+const defaults: SaveData = { bestScore: 0, character: 0, missionsDone: [], muted: false, musicMuted: false, effectsMuted: false, tutorialSeen: false }
 
 function load(): SaveData {
   try {

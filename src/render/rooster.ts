@@ -161,6 +161,23 @@ function pastelMaterial(): THREE.MeshStandardMaterial {
   return material
 }
 
+/** Broad shoulder strokes remain visible from the game's side camera. */
+export function animateRoosterWings(left: THREE.Bone, right: THREE.Bone, mode: BirdMode, time: number, dt: number): void {
+  let fold = 1.2, sweep = 0
+  if (mode === 'fly') {
+    // Raise the feather tips above the silhouette, then push down decisively.
+    fold = -0.12 + Math.sin(time * 12) * 1.12
+    sweep = Math.cos(time * 12) * 0.16
+  } else if (mode === 'dive') fold = 1.38
+  else if (mode === 'crouch') fold = 1.3
+  else if (mode === 'swim') fold = 0.8 + Math.sin(time * 7) * 0.3
+  // Keep mode changes continuous and leave a paused frame completely still.
+  left.rotation.x = THREE.MathUtils.damp(left.rotation.x, fold, 28, dt)
+  right.rotation.x = -left.rotation.x
+  left.rotation.y = THREE.MathUtils.damp(left.rotation.y, sweep, 28, dt)
+  right.rotation.y = -left.rotation.y
+}
+
 export function buildRooster(palette: 'original' | 'pastel' = 'original', style?: 'soft'): BirdView {
   const group = new THREE.Group()
   const inner = new THREE.Group()
@@ -193,6 +210,8 @@ export function buildRooster(palette: 'original' | 'pastel' = 'original', style?
     for (const bone of [left, right, tail]) bone.rotation.set(0, 0, 0)
     skeleton = new THREE.Skeleton([root, left, right, tail])
     mesh.bind(skeleton)
+    left.rotation.x = 1.2
+    right.rotation.x = -1.2
     mesh.frustumCulled = false
     inner.add(mesh)
     update(0)
@@ -206,15 +225,12 @@ export function buildRooster(palette: 'original' | 'pastel' = 'original', style?
       const blink = mode === 'sleep' ? 0.10 : (t % 4.1 < 0.14 ? 0.18 : 1)
       for (const eye of softHead.eyes) eye.scale.y = blink
     }
-    let wingAngle = 1.2
     let sx = 1, sy = 1, tilt = 0
-    if (mode === 'fly') wingAngle = 0.25 + Math.sin(t * 10) * 0.65
-    else if (mode === 'dive') { wingAngle = 1.38; sx = 1.06; sy = 0.94; tilt = -0.12 }
-    else if (mode === 'crouch') { wingAngle = 1.3; sx = 1.04; sy = 0.93 }
-    else if (mode === 'swim') { wingAngle = 0.8 + Math.sin(t * 7) * 0.3; tilt = 0.08 }
-    else { sy = 1 + Math.sin(t * (mode === 'sleep' ? 1.5 : 2)) * 0.012 }
-    left.rotation.x = wingAngle
-    right.rotation.x = -wingAngle
+    if (mode === 'dive') { sx = 1.06; sy = 0.94; tilt = -0.12 }
+    else if (mode === 'crouch') { sx = 1.04; sy = 0.93 }
+    else if (mode === 'swim') { tilt = 0.08 }
+    else if (mode !== 'fly') { sy = 1 + Math.sin(t * (mode === 'sleep' ? 1.5 : 2)) * 0.012 }
+    animateRoosterWings(left, right, mode, t, dt)
     tail.rotation.x = Math.sin(t * 2) * 0.055
     tail.rotation.z = mode === 'dive' ? 0.13 : Math.sin(t * 3) * 0.025
     pulseAmount *= Math.exp(-9 * dt)

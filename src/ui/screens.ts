@@ -3,7 +3,7 @@ import { Mission, currentMissions, RunEvaluation } from '../game/missions'
 import { todayLabel } from '../util/rng'
 import { save } from '../util/storage'
 
-export type ScreenName = 'editor' | 'title' | 'select' | 'hud' | 'gameover' | 'help'
+export type ScreenName = 'music' | 'tutorial' | 'editor' | 'title' | 'select' | 'hud' | 'gameover' | 'help'
 
 function el<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T
@@ -11,6 +11,8 @@ function el<T extends HTMLElement>(id: string): T {
 
 export class UI {
   private screens: Record<ScreenName, HTMLElement> = {
+    music: el('music'),
+    tutorial: el('tutorial'),
     editor: el('editor'),
     title: el('title'),
     select: el('select'),
